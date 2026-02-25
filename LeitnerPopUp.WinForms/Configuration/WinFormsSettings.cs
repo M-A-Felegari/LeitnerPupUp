@@ -7,4 +7,6 @@ public sealed class WinFormsSettings
     public bool CheckOnStartup { get; set; } = true;
 
     public int DashboardRefreshSeconds { get; set; } = 20;
+
+    public bool EnableDarkMode { get; set; } = false;
 }

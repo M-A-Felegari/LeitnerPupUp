@@ -1,95 +1,107 @@
-using MaterialSkin;
-using MaterialSkin.Controls;
-
 namespace LeitnerPopUp.WinForms.Forms;
 
-public sealed class WordPopupForm : MaterialForm
+public sealed class WordPopupForm : Form
 {
-    public WordPopupForm(string word, string? translation)
+    private const int PopupPadding = 18;
+
+    public WordPopupForm(string word, bool darkMode)
     {
-        Text = "Leitner Review";
-        StartPosition = FormStartPosition.CenterScreen;
-        Width = 480;
-        Height = 300;
-        Sizable = false;
+        Text = "Leitner";
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        StartPosition = FormStartPosition.Manual;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        ShowInTaskbar = false;
         TopMost = true;
+        Width = 380;
+        Height = 180;
 
-        var skinManager = MaterialSkinManager.Instance;
-        skinManager.AddFormToManage(this);
-
-        var titleLabel = new Label
+        if (darkMode)
         {
-            Text = "Do you remember the meaning?",
-            Font = new Font("Segoe UI", 12, FontStyle.Bold),
-            AutoSize = true,
-            Left = 20,
-            Top = 85
+            BackColor = Color.FromArgb(35, 35, 35);
+            ForeColor = Color.Gainsboro;
+        }
+        else
+        {
+            BackColor = Color.White;
+            ForeColor = Color.FromArgb(40, 40, 40);
+        }
+
+        var root = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            Padding = new Padding(16, 12, 16, 16)
         };
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
 
         var wordLabel = new Label
         {
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleCenter,
             Text = word,
-            Font = new Font("Segoe UI", 20, FontStyle.Bold),
-            AutoSize = true,
-            Left = 20,
-            Top = 115
+            Font = new Font("Segoe UI", 26, FontStyle.Bold),
+            AutoEllipsis = true
         };
 
-        var meaningLabel = new Label
+        var buttonPanel = new TableLayoutPanel
         {
-            Text = string.IsNullOrWhiteSpace(translation) ? "No translation available." : $"Meaning: {translation}",
-            AutoSize = true,
-            Left = 20,
-            Top = 165,
-            Visible = false
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1
         };
+        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
 
-        var showMeaningButton = new MaterialButton
-        {
-            Text = "Show Meaning",
-            Left = 20,
-            Top = 190,
-            Width = 130,
-            Enabled = !string.IsNullOrWhiteSpace(translation)
-        };
-        showMeaningButton.Click += (_, _) => meaningLabel.Visible = true;
-
-        var knowButton = new MaterialButton
+        var knowButton = new Button
         {
             Text = "I Know",
-            Left = 170,
-            Top = 190,
-            Width = 85,
-            DialogResult = DialogResult.Yes
+            Dock = DockStyle.Fill,
+            Height = 38,
+            FlatStyle = FlatStyle.Flat,
+            DialogResult = DialogResult.Yes,
+            Margin = new Padding(0, 6, 6, 0)
         };
 
-        var dontKnowButton = new MaterialButton
+        var forgotButton = new Button
         {
-            Text = "I Don't",
-            Left = 265,
-            Top = 190,
-            Width = 85,
-            DialogResult = DialogResult.No
+            Text = "I Forgot",
+            Dock = DockStyle.Fill,
+            Height = 38,
+            FlatStyle = FlatStyle.Flat,
+            DialogResult = DialogResult.No,
+            Margin = new Padding(6, 6, 0, 0)
         };
 
-        var laterButton = new MaterialButton
+        if (darkMode)
         {
-            Text = "Later",
-            Left = 360,
-            Top = 190,
-            Width = 80,
-            DialogResult = DialogResult.Cancel
-        };
+            knowButton.BackColor = Color.FromArgb(55, 95, 170);
+            knowButton.ForeColor = Color.White;
+            forgotButton.BackColor = Color.FromArgb(130, 60, 60);
+            forgotButton.ForeColor = Color.White;
+        }
 
-        Controls.Add(titleLabel);
-        Controls.Add(wordLabel);
-        Controls.Add(meaningLabel);
-        Controls.Add(showMeaningButton);
-        Controls.Add(knowButton);
-        Controls.Add(dontKnowButton);
-        Controls.Add(laterButton);
+        buttonPanel.Controls.Add(knowButton, 0, 0);
+        buttonPanel.Controls.Add(forgotButton, 1, 0);
+
+        root.Controls.Add(wordLabel, 0, 0);
+        root.Controls.Add(buttonPanel, 0, 1);
+
+        Controls.Add(root);
 
         AcceptButton = knowButton;
-        CancelButton = laterButton;
+        CancelButton = forgotButton;
+
+        Shown += (_, _) => PositionBottomRight();
+    }
+
+    private void PositionBottomRight()
+    {
+        var screen = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Location = new Point(
+            screen.Right - Width - PopupPadding,
+            screen.Bottom - Height - PopupPadding);
     }
 }
