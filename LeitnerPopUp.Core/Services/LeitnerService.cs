@@ -77,6 +77,10 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
 
         card.LastReviewedAtUtc = utcNow;
         var days = settings.LevelIntervalsDays[card.Level - 1];
+        if (days <= 0)
+        {
+            days++;
+        }
         card.NextReviewAtUtc = utcNow.AddDays(days);
 
         await dbContext.SaveChangesAsync(cancellationToken);

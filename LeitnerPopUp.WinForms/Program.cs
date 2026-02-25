@@ -6,28 +6,37 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-ApplicationConfiguration.Initialize();
+namespace LeitnerPopUp.WinForms;
 
-using var host = Host.CreateDefaultBuilder(args)
-    .ConfigureAppConfiguration((_, config) =>
-    {
-        config.SetBasePath(AppContext.BaseDirectory);
-        config.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
-    })
-    .ConfigureServices((context, services) =>
-    {
-        services.AddLeitnerCore(context.Configuration);
-
-        var winFormsSettings = context.Configuration.GetSection("WinForms").Get<WinFormsSettings>() ?? new WinFormsSettings();
-        services.AddSingleton(winFormsSettings);
-        services.AddSingleton<MainForm>();
-    })
-    .Build();
-
-using (var scope = host.Services.CreateScope())
+internal static class Program
 {
-    var dbContext = scope.ServiceProvider.GetRequiredService<LeitnerDbContext>();
-    await dbContext.Database.EnsureCreatedAsync();
-}
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
 
-Application.Run(host.Services.GetRequiredService<MainForm>());
+        using var host = Host.CreateDefaultBuilder(args)
+            .ConfigureAppConfiguration((_, config) =>
+            {
+                config.SetBasePath(AppContext.BaseDirectory);
+                config.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
+            })
+            .ConfigureServices((context, services) =>
+            {
+                services.AddLeitnerCore(context.Configuration);
+
+                var winFormsSettings = context.Configuration.GetSection("WinForms").Get<WinFormsSettings>() ?? new WinFormsSettings();
+                services.AddSingleton(winFormsSettings);
+                services.AddSingleton<MainForm>();
+            })
+            .Build();
+
+        using (var scope = host.Services.CreateScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<LeitnerDbContext>();
+            dbContext.Database.EnsureCreated();
+        }
+
+        Application.Run(host.Services.GetRequiredService<MainForm>());
+    }
+}

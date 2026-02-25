@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using LeitnerPopUp.Core.Contracts;
 using LeitnerPopUp.WinForms.Configuration;
 using MaterialSkin;
@@ -8,6 +9,15 @@ namespace LeitnerPopUp.WinForms.Forms;
 
 public sealed class MainForm : MaterialForm
 {
+    private const int WmHotKey = 0x0312;
+    private const int HotkeyId = 0x4A57;
+    private const uint ModAlt = 0x0001;
+    private const uint ModControl = 0x0002;
+    private const uint ModShift = 0x0004;
+    private const int VkControl = 0x11;
+    private const int VkShift = 0x10;
+    private const int VkMenu = 0x12;
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WinFormsSettings _settings;
     private readonly NotifyIcon _notifyIcon;
@@ -17,6 +27,7 @@ public sealed class MainForm : MaterialForm
     private readonly Label _lblTotal;
     private readonly Label _lblDue;
     private readonly Label _lblInterval;
+    private readonly Label _lblHotkey;
     private readonly ListBox _dueList;
     private readonly TextBox _txtWord;
     private readonly TextBox _txtTranslation;
@@ -25,6 +36,8 @@ public sealed class MainForm : MaterialForm
     private bool _isCheckingPopup;
     private bool _popupOpen;
     private bool _isExiting;
+    private bool _isAddingFromHotkey;
+    private bool _hotkeyRegistered;
 
     public MainForm(IServiceScopeFactory scopeFactory, WinFormsSettings settings)
     {
@@ -52,7 +65,7 @@ public sealed class MainForm : MaterialForm
         rootPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
 
         var dashboardCard = BuildDashboardPanel(out _lblTotal, out _lblDue, out _dueList);
-        var controlCard = BuildControlPanel(out _txtWord, out _txtTranslation, out _numInterval, out _lblInterval);
+        var controlCard = BuildControlPanel(out _txtWord, out _txtTranslation, out _numInterval, out _lblInterval, out _lblHotkey);
 
         rootPanel.Controls.Add(dashboardCard, 0, 0);
         rootPanel.Controls.Add(controlCard, 1, 0);
@@ -127,7 +140,7 @@ public sealed class MainForm : MaterialForm
         return panel;
     }
 
-    private Panel BuildControlPanel(out TextBox txtWord, out TextBox txtTranslation, out NumericUpDown numInterval, out Label lblInterval)
+    private Panel BuildControlPanel(out TextBox txtWord, out TextBox txtTranslation, out NumericUpDown numInterval, out Label lblInterval, out Label lblHotkey)
     {
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
 
@@ -205,10 +218,19 @@ public sealed class MainForm : MaterialForm
             AutoSize = true
         };
 
+        lblHotkey = new Label
+        {
+            Text = "Global Add Hotkey: registering...",
+            Top = 295,
+            Left = 8,
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9, FontStyle.Bold)
+        };
+
         var helper = new Label
         {
-            Text = "Tip: minimize window to keep app in tray/background.",
-            Top = 300,
+            Text = "Copy with Ctrl+C, then press hotkey to add clipboard text.",
+            Top = 325,
             Left = 8,
             AutoSize = true,
             ForeColor = Color.DimGray
@@ -224,6 +246,7 @@ public sealed class MainForm : MaterialForm
         panel.Controls.Add(numInterval);
         panel.Controls.Add(applyButton);
         panel.Controls.Add(lblInterval);
+        panel.Controls.Add(lblHotkey);
         panel.Controls.Add(helper);
 
         return panel;
@@ -231,6 +254,8 @@ public sealed class MainForm : MaterialForm
 
     private async void OnLoadAsync(object? sender, EventArgs e)
     {
+        RegisterHotkey();
+
         _popupTimer.Start();
         _dashboardTimer.Start();
         await RefreshDashboardAsync();
@@ -241,6 +266,28 @@ public sealed class MainForm : MaterialForm
         }
     }
 
+    private void RegisterHotkey()
+    {
+        if (RegisterHotKey(Handle, HotkeyId, ModControl | ModShift, (uint)Keys.Z))
+        {
+            _hotkeyRegistered = true;
+            _lblHotkey.Text = "Global Add Hotkey: Ctrl + Shift + Z";
+            return;
+        }
+
+        if (RegisterHotKey(Handle, HotkeyId, ModControl | ModAlt, (uint)Keys.Z))
+        {
+            _hotkeyRegistered = true;
+            _lblHotkey.Text = "Global Add Hotkey: Ctrl + Alt + Z (fallback)";
+            _notifyIcon.ShowBalloonTip(2600, "Leitner PopUp", "Ctrl+Shift+Z busy. Using Ctrl+Alt+Z.", ToolTipIcon.Info);
+            return;
+        }
+
+        _hotkeyRegistered = false;
+        _lblHotkey.Text = "Global Add Hotkey: unavailable";
+        _notifyIcon.ShowBalloonTip(3000, "Leitner PopUp", "Could not register global hotkey.", ToolTipIcon.Warning);
+    }
+
     private async Task AddWordAsync()
     {
         var word = _txtWord.Text.Trim();
@@ -248,9 +295,7 @@ public sealed class MainForm : MaterialForm
 
         try
         {
-            using var scope = _scopeFactory.CreateScope();
-            var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
-            await service.AddWordAsync(word, string.IsNullOrWhiteSpace(translation) ? null : translation, DateTime.UtcNow);
+            await AddWordCoreAsync(word, string.IsNullOrWhiteSpace(translation) ? null : translation);
 
             _txtWord.Clear();
             _txtTranslation.Clear();
@@ -261,6 +306,13 @@ public sealed class MainForm : MaterialForm
         {
             MessageBox.Show(ex.Message, "Add Word Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private async Task AddWordCoreAsync(string word, string? translation)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
+        await service.AddWordAsync(word, translation, DateTime.UtcNow);
     }
 
     private void ApplyPopupInterval()
@@ -353,6 +405,61 @@ public sealed class MainForm : MaterialForm
         }
     }
 
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmHotKey && m.WParam == (IntPtr)HotkeyId)
+        {
+            _ = HandleGlobalAddHotkeyAsync();
+        }
+
+        base.WndProc(ref m);
+    }
+
+    private async Task HandleGlobalAddHotkeyAsync()
+    {
+        if (_isAddingFromHotkey)
+        {
+            return;
+        }
+
+        _isAddingFromHotkey = true;
+
+        try
+        {
+            var clipboardText = TryGetClipboardText()?.Trim();
+            if (string.IsNullOrWhiteSpace(clipboardText))
+            {
+                _notifyIcon.ShowBalloonTip(2200, "Leitner PopUp", "Clipboard is empty. Copy a word first (Ctrl+C).", ToolTipIcon.Info);
+                return;
+            }
+
+            await AddWordCoreAsync(clipboardText, null);
+            await RefreshDashboardAsync();
+            _notifyIcon.ShowBalloonTip(2000, "Leitner PopUp", $"Added from clipboard: {clipboardText}", ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            _notifyIcon.ShowBalloonTip(2600, "Leitner PopUp", ex.Message, ToolTipIcon.Warning);
+        }
+        finally
+        {
+            _isAddingFromHotkey = false;
+        }
+    }
+
+    private static string? TryGetClipboardText()
+    {
+        try
+        {
+            var text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+            return Clipboard.ContainsText() ? Clipboard.GetText() : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private void OnResizeToTray(object? sender, EventArgs e)
     {
         if (WindowState == FormWindowState.Minimized)
@@ -385,9 +492,21 @@ public sealed class MainForm : MaterialForm
             return;
         }
 
+        if (_hotkeyRegistered)
+        {
+            UnregisterHotKey(Handle, HotkeyId);
+        }
+
         _popupTimer.Stop();
         _dashboardTimer.Stop();
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
 }
