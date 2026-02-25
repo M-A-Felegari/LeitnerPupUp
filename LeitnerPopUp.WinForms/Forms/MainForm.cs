@@ -14,9 +14,6 @@ public sealed class MainForm : MaterialForm
     private const uint ModAlt = 0x0001;
     private const uint ModControl = 0x0002;
     private const uint ModShift = 0x0004;
-    private const int VkControl = 0x11;
-    private const int VkShift = 0x10;
-    private const int VkMenu = 0x12;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WinFormsSettings _settings;
@@ -26,12 +23,17 @@ public sealed class MainForm : MaterialForm
 
     private readonly Label _lblTotal;
     private readonly Label _lblDue;
-    private readonly Label _lblInterval;
-    private readonly Label _lblHotkey;
     private readonly ListBox _dueList;
+
     private readonly TextBox _txtWord;
     private readonly TextBox _txtTranslation;
+
+    private readonly Label _lblInterval;
+    private readonly Label _lblRefresh;
+    private readonly Label _lblHotkey;
     private readonly NumericUpDown _numInterval;
+    private readonly NumericUpDown _numRefresh;
+    private readonly CheckBox _chkStartup;
 
     private bool _isCheckingPopup;
     private bool _popupOpen;
@@ -46,30 +48,42 @@ public sealed class MainForm : MaterialForm
 
         Text = "Leitner PopUp";
         StartPosition = FormStartPosition.CenterScreen;
-        Width = 900;
-        Height = 620;
+        Width = 980;
+        Height = 680;
 
         var skinManager = MaterialSkinManager.Instance;
         skinManager.AddFormToManage(this);
         skinManager.Theme = MaterialSkinManager.Themes.LIGHT;
         skinManager.ColorScheme = new ColorScheme(Primary.Indigo600, Primary.Indigo700, Primary.Indigo100, Accent.Teal400, TextShade.WHITE);
 
-        var rootPanel = new TableLayoutPanel
+        var tabSelector = new MaterialTabSelector
+        {
+            Dock = DockStyle.Top,
+            Height = 46,
+            BaseTabControl = null
+        };
+
+        var tabControl = new MaterialTabControl
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Padding = new Padding(16, 80, 16, 16)
+            Location = new Point(0, 110)
         };
-        rootPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
-        rootPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
 
-        var dashboardCard = BuildDashboardPanel(out _lblTotal, out _lblDue, out _dueList);
-        var controlCard = BuildControlPanel(out _txtWord, out _txtTranslation, out _numInterval, out _lblInterval, out _lblHotkey);
+        var dashboardTab = new TabPage("Dashboard");
+        var wordsTab = new TabPage("Words");
+        var settingsTab = new TabPage("Settings");
 
-        rootPanel.Controls.Add(dashboardCard, 0, 0);
-        rootPanel.Controls.Add(controlCard, 1, 0);
-        Controls.Add(rootPanel);
+        tabControl.TabPages.Add(dashboardTab);
+        tabControl.TabPages.Add(wordsTab);
+        tabControl.TabPages.Add(settingsTab);
+        tabSelector.BaseTabControl = tabControl;
+
+        BuildDashboardTab(dashboardTab, out _lblTotal, out _lblDue, out _dueList);
+        BuildWordsTab(wordsTab, out _txtWord, out _txtTranslation);
+        BuildSettingsTab(settingsTab, out _numInterval, out _numRefresh, out _chkStartup, out _lblInterval, out _lblRefresh, out _lblHotkey);
+
+        Controls.Add(tabControl);
+        Controls.Add(tabSelector);
 
         var trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Open", null, (_, _) => RestoreFromTray());
@@ -97,159 +111,230 @@ public sealed class MainForm : MaterialForm
         Load += OnLoadAsync;
     }
 
-    private static Panel BuildDashboardPanel(out Label lblTotal, out Label lblDue, out ListBox dueList)
+    private void BuildDashboardTab(TabPage tab, out Label lblTotal, out Label lblDue, out ListBox dueList)
     {
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
+        tab.Padding = new Padding(16);
 
         var title = new Label
         {
-            Text = "Dashboard",
+            Text = "Learning Dashboard",
             Font = new Font("Segoe UI", 16, FontStyle.Bold),
             AutoSize = true,
-            Top = 8,
-            Left = 8
+            Top = 12,
+            Left = 12
         };
 
-        lblTotal = new Label { Text = "Total Words: -", AutoSize = true, Top = 50, Left = 8, Font = new Font("Segoe UI", 11, FontStyle.Regular) };
-        lblDue = new Label { Text = "Due Now: -", AutoSize = true, Top = 80, Left = 8, Font = new Font("Segoe UI", 11, FontStyle.Regular) };
+        lblTotal = new Label { Text = "Total Words: -", AutoSize = true, Top = 52, Left = 12, Font = new Font("Segoe UI", 11) };
+        lblDue = new Label { Text = "Due Now: -", AutoSize = true, Top = 82, Left = 12, Font = new Font("Segoe UI", 11) };
 
         var listTitle = new Label
         {
             Text = "Next Due Words",
             AutoSize = true,
-            Top = 120,
-            Left = 8,
+            Top = 122,
+            Left = 12,
             Font = new Font("Segoe UI", 10, FontStyle.Bold)
         };
 
         dueList = new ListBox
         {
-            Top = 145,
-            Left = 8,
-            Width = 500,
-            Height = 350,
+            Top = 147,
+            Left = 12,
+            Width = 880,
+            Height = 420,
             Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
         };
 
-        panel.Controls.Add(title);
-        panel.Controls.Add(lblTotal);
-        panel.Controls.Add(lblDue);
-        panel.Controls.Add(listTitle);
-        panel.Controls.Add(dueList);
+        var popupNowButton = new MaterialButton
+        {
+            Text = "Popup Now",
+            Top = 78,
+            Left = 220,
+            Width = 120
+        };
+        popupNowButton.Click += async (_, _) => await CheckAndShowPopupAsync(force: true);
 
-        return panel;
+        tab.Controls.Add(title);
+        tab.Controls.Add(lblTotal);
+        tab.Controls.Add(lblDue);
+        tab.Controls.Add(popupNowButton);
+        tab.Controls.Add(listTitle);
+        tab.Controls.Add(dueList);
     }
 
-    private Panel BuildControlPanel(out TextBox txtWord, out TextBox txtTranslation, out NumericUpDown numInterval, out Label lblInterval, out Label lblHotkey)
+    private void BuildWordsTab(TabPage tab, out TextBox txtWord, out TextBox txtTranslation)
     {
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
+        tab.Padding = new Padding(16);
 
-        var addTitle = new Label
+        var title = new Label
         {
-            Text = "Add New Word",
-            Font = new Font("Segoe UI", 12, FontStyle.Bold),
+            Text = "Add Word",
+            Font = new Font("Segoe UI", 16, FontStyle.Bold),
             AutoSize = true,
-            Top = 8,
-            Left = 8
+            Top = 12,
+            Left = 12
         };
 
-        txtWord = new TextBox { PlaceholderText = "Word", Top = 40, Left = 8, Width = 280 };
-        txtTranslation = new TextBox { PlaceholderText = "Translation (optional)", Top = 75, Left = 8, Width = 280 };
+        txtWord = new TextBox
+        {
+            PlaceholderText = "Word",
+            Top = 60,
+            Left = 12,
+            Width = 360
+        };
+
+        txtTranslation = new TextBox
+        {
+            PlaceholderText = "Translation (optional)",
+            Top = 95,
+            Left = 12,
+            Width = 360
+        };
 
         var addButton = new MaterialButton
         {
             Text = "Add Word",
-            Top = 110,
-            Left = 8,
+            Top = 132,
+            Left = 12,
             Width = 130
         };
         addButton.Click += async (_, _) => await AddWordAsync();
 
-        var popupButton = new MaterialButton
+        var hint = new Label
         {
-            Text = "Popup Now",
-            Top = 110,
-            Left = 155,
-            Width = 130
-        };
-        popupButton.Click += async (_, _) => await CheckAndShowPopupAsync(force: true);
-
-        var settingsTitle = new Label
-        {
-            Text = "Background Popup",
-            Font = new Font("Segoe UI", 12, FontStyle.Bold),
+            Text = "Tip: Copy text with Ctrl+C in any app, then Ctrl+Shift+Z to add from clipboard.",
+            Top = 180,
+            Left = 12,
             AutoSize = true,
-            Top = 170,
-            Left = 8
+            ForeColor = Color.DimGray
+        };
+
+        tab.Controls.Add(title);
+        tab.Controls.Add(txtWord);
+        tab.Controls.Add(txtTranslation);
+        tab.Controls.Add(addButton);
+        tab.Controls.Add(hint);
+    }
+
+    private void BuildSettingsTab(
+        TabPage tab,
+        out NumericUpDown numInterval,
+        out NumericUpDown numRefresh,
+        out CheckBox chkStartup,
+        out Label lblInterval,
+        out Label lblRefresh,
+        out Label lblHotkey)
+    {
+        tab.Padding = new Padding(16);
+
+        var title = new Label
+        {
+            Text = "Settings",
+            Font = new Font("Segoe UI", 16, FontStyle.Bold),
+            AutoSize = true,
+            Top = 12,
+            Left = 12
         };
 
         var intervalText = new Label
         {
-            Text = "Interval (minutes)",
-            Top = 205,
-            Left = 8,
+            Text = "Popup interval (minutes)",
+            Top = 62,
+            Left = 12,
             AutoSize = true
         };
 
         numInterval = new NumericUpDown
         {
-            Top = 228,
-            Left = 8,
-            Width = 100,
+            Top = 85,
+            Left = 12,
+            Width = 120,
             Minimum = 1,
             Maximum = 180,
             Value = Math.Max(1, _settings.PopupIntervalMinutes)
         };
 
+        var refreshText = new Label
+        {
+            Text = "Dashboard refresh (seconds)",
+            Top = 125,
+            Left = 12,
+            AutoSize = true
+        };
+
+        numRefresh = new NumericUpDown
+        {
+            Top = 148,
+            Left = 12,
+            Width = 120,
+            Minimum = 5,
+            Maximum = 300,
+            Value = Math.Max(5, _settings.DashboardRefreshSeconds)
+        };
+
+        chkStartup = new CheckBox
+        {
+            Top = 190,
+            Left = 12,
+            Width = 260,
+            Text = "Check due words on startup",
+            Checked = _settings.CheckOnStartup
+        };
+
         var applyButton = new MaterialButton
         {
-            Text = "Apply",
-            Top = 223,
-            Left = 120,
-            Width = 90
+            Text = "Apply Settings",
+            Top = 230,
+            Left = 12,
+            Width = 150
         };
-        applyButton.Click += (_, _) => ApplyPopupInterval();
+        applyButton.Click += (_, _) => ApplySettings();
 
         lblInterval = new Label
         {
-            Text = $"Current: {Math.Max(1, _settings.PopupIntervalMinutes)} minute(s)",
-            Top = 265,
-            Left = 8,
+            Text = $"Current popup interval: {Math.Max(1, _settings.PopupIntervalMinutes)} minute(s)",
+            Top = 280,
+            Left = 12,
+            AutoSize = true
+        };
+
+        lblRefresh = new Label
+        {
+            Text = $"Current refresh: {Math.Max(5, _settings.DashboardRefreshSeconds)} second(s)",
+            Top = 305,
+            Left = 12,
             AutoSize = true
         };
 
         lblHotkey = new Label
         {
             Text = "Global Add Hotkey: registering...",
-            Top = 295,
-            Left = 8,
+            Top = 340,
+            Left = 12,
             AutoSize = true,
             Font = new Font("Segoe UI", 9, FontStyle.Bold)
         };
 
         var helper = new Label
         {
-            Text = "Copy with Ctrl+C, then press hotkey to add clipboard text.",
-            Top = 325,
-            Left = 8,
+            Text = "Workflow: Ctrl+C in any app, then Ctrl+Shift+Z to add clipboard text.",
+            Top = 370,
+            Left = 12,
             AutoSize = true,
             ForeColor = Color.DimGray
         };
 
-        panel.Controls.Add(addTitle);
-        panel.Controls.Add(txtWord);
-        panel.Controls.Add(txtTranslation);
-        panel.Controls.Add(addButton);
-        panel.Controls.Add(popupButton);
-        panel.Controls.Add(settingsTitle);
-        panel.Controls.Add(intervalText);
-        panel.Controls.Add(numInterval);
-        panel.Controls.Add(applyButton);
-        panel.Controls.Add(lblInterval);
-        panel.Controls.Add(lblHotkey);
-        panel.Controls.Add(helper);
-
-        return panel;
+        tab.Controls.Add(title);
+        tab.Controls.Add(intervalText);
+        tab.Controls.Add(numInterval);
+        tab.Controls.Add(refreshText);
+        tab.Controls.Add(numRefresh);
+        tab.Controls.Add(chkStartup);
+        tab.Controls.Add(applyButton);
+        tab.Controls.Add(lblInterval);
+        tab.Controls.Add(lblRefresh);
+        tab.Controls.Add(lblHotkey);
+        tab.Controls.Add(helper);
     }
 
     private async void OnLoadAsync(object? sender, EventArgs e)
@@ -315,12 +400,22 @@ public sealed class MainForm : MaterialForm
         await service.AddWordAsync(word, translation, DateTime.UtcNow);
     }
 
-    private void ApplyPopupInterval()
+    private void ApplySettings()
     {
         var minutes = (int)_numInterval.Value;
+        var refresh = (int)_numRefresh.Value;
+
         _settings.PopupIntervalMinutes = minutes;
+        _settings.DashboardRefreshSeconds = refresh;
+        _settings.CheckOnStartup = _chkStartup.Checked;
+
         _popupTimer.Interval = minutes * 60 * 1000;
-        _lblInterval.Text = $"Current: {minutes} minute(s)";
+        _dashboardTimer.Interval = refresh * 1000;
+
+        _lblInterval.Text = $"Current popup interval: {minutes} minute(s)";
+        _lblRefresh.Text = $"Current refresh: {refresh} second(s)";
+
+        _notifyIcon.ShowBalloonTip(1800, "Leitner PopUp", "Settings applied.", ToolTipIcon.Info);
     }
 
     private async Task RefreshDashboardAsync()
@@ -451,7 +546,6 @@ public sealed class MainForm : MaterialForm
     {
         try
         {
-            var text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
             return Clipboard.ContainsText() ? Clipboard.GetText() : null;
         }
         catch
@@ -508,5 +602,4 @@ public sealed class MainForm : MaterialForm
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-
 }
