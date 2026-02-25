@@ -1,0 +1,10 @@
+namespace LeitnerPopUp.WinForms.Configuration;
+
+public sealed class WinFormsSettings
+{
+    public int PopupIntervalMinutes { get; set; } = 5;
+
+    public bool CheckOnStartup { get; set; } = true;
+
+    public int DashboardRefreshSeconds { get; set; } = 20;
+}
