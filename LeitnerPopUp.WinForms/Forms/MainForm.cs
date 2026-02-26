@@ -4,6 +4,7 @@ using LeitnerPopUp.Core.Contracts;
 using LeitnerPopUp.Core.Entities;
 using LeitnerPopUp.WinForms.Controls;
 using LeitnerPopUp.WinForms.Configuration;
+using LeitnerPopUp.WinForms.Services;
 using MaterialSkin;
 using MaterialSkin.Controls;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,7 @@ public sealed partial class MainForm : MaterialForm
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WinFormsSettings _settings;
     private readonly LeitnerSettings _leitnerSettings;
+    private readonly IWinFormsSettingsStore _settingsStore;
     private readonly MaterialSkinManager _skinManager;
     private readonly NotifyIcon _notifyIcon;
     private readonly System.Windows.Forms.Timer _popupTimer;
@@ -51,11 +53,16 @@ public sealed partial class MainForm : MaterialForm
     private bool _hotkeyRegistered;
     private bool _isSyncingGridScroll;
 
-    public MainForm(IServiceScopeFactory scopeFactory, WinFormsSettings settings, LeitnerSettings leitnerSettings)
+    public MainForm(
+        IServiceScopeFactory scopeFactory,
+        WinFormsSettings settings,
+        LeitnerSettings leitnerSettings,
+        IWinFormsSettingsStore settingsStore)
     {
         _scopeFactory = scopeFactory;
         _settings = settings;
         _leitnerSettings = leitnerSettings;
+        _settingsStore = settingsStore;
 
         InitializeComponent();
 
@@ -412,6 +419,15 @@ public sealed partial class MainForm : MaterialForm
         lblRefreshValue.Text = $"Current refresh: {refresh} second(s)";
 
         ApplyTheme();
+        try
+        {
+            _settingsStore.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Settings could not be saved.\n{ex.Message}", "Settings Save Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
         _notifyIcon.ShowBalloonTip(1800, "Leitner PopUp", "Settings applied.", ToolTipIcon.Info);
     }
 
