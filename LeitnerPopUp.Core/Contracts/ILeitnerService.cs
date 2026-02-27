@@ -22,4 +22,8 @@ public interface ILeitnerService
     Task<IReadOnlyList<WordCard>> GetAllWordsAsync(CancellationToken cancellationToken = default);
 
     Task DeleteWordAsync(Guid cardId, CancellationToken cancellationToken = default);
+
+    Task<string> ExportWordsToCsvAsync(CancellationToken cancellationToken = default);
+
+    Task<ImportWordsResult> ImportWordsFromCsvAsync(string csvContent, DateTime utcNow, CancellationToken cancellationToken = default);
 }

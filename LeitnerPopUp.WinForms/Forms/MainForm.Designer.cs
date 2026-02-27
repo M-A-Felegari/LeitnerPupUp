@@ -43,6 +43,11 @@ partial class MainForm
     private Label lblBatchValue;
     private Label lblRefreshValue;
     private Label lblHotkeyStatus;
+    private Label lblImportExportTitle;
+    private Label lblImportExportHint;
+    private Label lblImportExportStatus;
+    private MaterialButton btnExportWords;
+    private MaterialButton btnImportWords;
 
     protected override void Dispose(bool disposing)
     {
@@ -94,6 +99,11 @@ partial class MainForm
         lblBatchValue = new Label();
         lblRefreshValue = new Label();
         lblHotkeyStatus = new Label();
+        lblImportExportTitle = new Label();
+        lblImportExportHint = new Label();
+        lblImportExportStatus = new Label();
+        btnExportWords = new MaterialButton();
+        btnImportWords = new MaterialButton();
 
         materialTabControlMain.SuspendLayout();
         tabDashboard.SuspendLayout();
@@ -316,6 +326,11 @@ partial class MainForm
         tabSettings.Controls.Add(lblBatchValue);
         tabSettings.Controls.Add(lblRefreshValue);
         tabSettings.Controls.Add(lblHotkeyStatus);
+        tabSettings.Controls.Add(lblImportExportTitle);
+        tabSettings.Controls.Add(lblImportExportHint);
+        tabSettings.Controls.Add(lblImportExportStatus);
+        tabSettings.Controls.Add(btnExportWords);
+        tabSettings.Controls.Add(btnImportWords);
         tabSettings.Location = new Point(4, 24);
         tabSettings.Name = "tabSettings";
         tabSettings.Padding = new Padding(18);
@@ -431,6 +446,59 @@ partial class MainForm
         lblHotkeyStatus.Name = "lblHotkeyStatus";
         lblHotkeyStatus.Size = new Size(168, 15);
         lblHotkeyStatus.Text = "Global Add Hotkey: detecting";
+
+        lblImportExportTitle.AutoSize = true;
+        lblImportExportTitle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        lblImportExportTitle.Location = new Point(18, 406);
+        lblImportExportTitle.Name = "lblImportExportTitle";
+        lblImportExportTitle.Size = new Size(129, 19);
+        lblImportExportTitle.Text = "Words Data (CSV)";
+
+        lblImportExportHint.AutoSize = true;
+        lblImportExportHint.Font = new Font("Segoe UI", 9F);
+        lblImportExportHint.Location = new Point(18, 430);
+        lblImportExportHint.Name = "lblImportExportHint";
+        lblImportExportHint.Size = new Size(353, 15);
+        lblImportExportHint.Text = "Import skips duplicates by word text and keeps your current word state.";
+
+        btnExportWords.AutoSize = false;
+        btnExportWords.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnExportWords.Density = MaterialButton.MaterialButtonDensity.Default;
+        btnExportWords.Depth = 0;
+        btnExportWords.HighEmphasis = false;
+        btnExportWords.Location = new Point(18, 456);
+        btnExportWords.Margin = new Padding(4, 6, 4, 6);
+        btnExportWords.MouseState = MaterialSkin.MouseState.HOVER;
+        btnExportWords.Name = "btnExportWords";
+        btnExportWords.NoAccentTextColor = Color.Empty;
+        btnExportWords.Size = new Size(132, 36);
+        btnExportWords.Text = "Export CSV";
+        btnExportWords.Type = MaterialButton.MaterialButtonType.Outlined;
+        btnExportWords.UseAccentColor = false;
+        btnExportWords.UseVisualStyleBackColor = true;
+
+        btnImportWords.AutoSize = false;
+        btnImportWords.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnImportWords.Density = MaterialButton.MaterialButtonDensity.Default;
+        btnImportWords.Depth = 0;
+        btnImportWords.HighEmphasis = true;
+        btnImportWords.Location = new Point(160, 456);
+        btnImportWords.Margin = new Padding(4, 6, 4, 6);
+        btnImportWords.MouseState = MaterialSkin.MouseState.HOVER;
+        btnImportWords.Name = "btnImportWords";
+        btnImportWords.NoAccentTextColor = Color.Empty;
+        btnImportWords.Size = new Size(132, 36);
+        btnImportWords.Text = "Import CSV";
+        btnImportWords.Type = MaterialButton.MaterialButtonType.Contained;
+        btnImportWords.UseAccentColor = true;
+        btnImportWords.UseVisualStyleBackColor = true;
+
+        lblImportExportStatus.AutoSize = true;
+        lblImportExportStatus.Font = new Font("Segoe UI", 9F);
+        lblImportExportStatus.Location = new Point(18, 502);
+        lblImportExportStatus.Name = "lblImportExportStatus";
+        lblImportExportStatus.Size = new Size(161, 15);
+        lblImportExportStatus.Text = "No import/export action yet.";
 
         Controls.Add(materialTabControlMain);
         Controls.Add(materialTabSelectorMain);

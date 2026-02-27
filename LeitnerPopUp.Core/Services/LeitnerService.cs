@@ -3,6 +3,7 @@ using LeitnerPopUp.Core.Contracts;
 using LeitnerPopUp.Core.Data;
 using LeitnerPopUp.Core.Entities;
 using LeitnerPopUp.Core.Models;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeitnerPopUp.Core.Services;
@@ -168,5 +169,127 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
 
         dbContext.WordCards.Remove(card);
         await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<string> ExportWordsToCsvAsync(CancellationToken cancellationToken = default)
+    {
+        var words = await dbContext.WordCards
+            .AsNoTracking()
+            .OrderBy(x => x.Level)
+            .ThenBy(x => x.NextReviewAtUtc)
+            .ThenBy(x => x.Text)
+            .ToListAsync(cancellationToken);
+
+        return CsvWordSerializer.Serialize(words);
+    }
+
+    public async Task<ImportWordsResult> ImportWordsFromCsvAsync(string csvContent, DateTime utcNow, CancellationToken cancellationToken = default)
+    {
+        var result = new ImportWordsResult();
+        var rows = CsvWordSerializer.Parse(csvContent);
+        if (rows.Count == 0)
+        {
+            return result;
+        }
+
+        var existingWords = await dbContext.WordCards
+            .Select(x => x.Text)
+            .ToListAsync(cancellationToken);
+
+        var existingSet = new HashSet<string>(existingWords, StringComparer.OrdinalIgnoreCase);
+        var maxLevel = Math.Max(1, settings.LevelIntervalsDays.Count);
+        var hasHeader = rows[0].Length > 0 && rows[0][0].Trim().Equals("Text", StringComparison.OrdinalIgnoreCase);
+        var startIndex = hasHeader ? 1 : 0;
+
+        for (var i = startIndex; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.Length == 0)
+            {
+                continue;
+            }
+
+            var text = row.ElementAtOrDefault(0)?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                result.InvalidCount++;
+                continue;
+            }
+
+            if (!existingSet.Add(text))
+            {
+                result.SkippedCount++;
+                continue;
+            }
+
+            var translation = row.ElementAtOrDefault(1)?.Trim();
+            var level = ParseLevel(row.ElementAtOrDefault(2), maxLevel);
+            var createdAt = ParseUtcOrFallback(row.ElementAtOrDefault(3), utcNow);
+            var lastReviewed = ParseNullableUtc(row.ElementAtOrDefault(4));
+            var nextReview = ParseUtcOrFallback(
+                row.ElementAtOrDefault(5),
+                utcNow.AddDays(GetIntervalDaysForLevel(level)));
+
+            dbContext.WordCards.Add(new WordCard
+            {
+                Id = Guid.NewGuid(),
+                Text = text,
+                Translation = string.IsNullOrWhiteSpace(translation) ? null : translation,
+                Level = level,
+                CreatedAtUtc = createdAt,
+                LastReviewedAtUtc = lastReviewed,
+                NextReviewAtUtc = nextReview
+            });
+
+            result.ImportedCount++;
+        }
+
+        if (result.ImportedCount > 0)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
+    private static int ParseLevel(string? raw, int maxLevel)
+    {
+        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var level))
+        {
+            return 1;
+        }
+
+        return Math.Clamp(level, 1, maxLevel);
+    }
+
+    private static DateTime ParseUtcOrFallback(string? raw, DateTime fallbackUtc)
+    {
+        if (DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value))
+        {
+            return value;
+        }
+
+        return fallbackUtc;
+    }
+
+    private static DateTime? ParseNullableUtc(string? raw)
+    {
+        if (DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value))
+        {
+            return value;
+        }
+
+        return null;
+    }
+
+    private int GetIntervalDaysForLevel(int level)
+    {
+        if (settings.LevelIntervalsDays.Count == 0)
+        {
+            return 1;
+        }
+
+        var index = Math.Clamp(level - 1, 0, settings.LevelIntervalsDays.Count - 1);
+        return settings.LevelIntervalsDays[index];
     }
 }

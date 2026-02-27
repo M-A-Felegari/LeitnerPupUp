@@ -160,6 +160,8 @@ public sealed partial class MainForm : MaterialForm
         btnAddWord.Click += async (_, _) => await AddWordAsync();
         btnApplySettings.Click += (_, _) => ApplySettings();
         btnDeleteSelected.Click += async (_, _) => await DeleteSelectedWordAsync();
+        btnExportWords.Click += async (_, _) => await ExportWordsAsync();
+        btnImportWords.Click += async (_, _) => await ImportWordsAsync();
     }
 
     private async void MainForm_Load(object? sender, EventArgs e)
@@ -490,6 +492,74 @@ public sealed partial class MainForm : MaterialForm
         await service.DeleteWordAsync(wordId);
 
         await RefreshDashboardAsync();
+    }
+
+    private async Task ExportWordsAsync()
+    {
+        try
+        {
+            using var saveDialog = new SaveFileDialog
+            {
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                DefaultExt = "csv",
+                AddExtension = true,
+                FileName = $"leitner-words-{DateTime.Now:yyyyMMdd-HHmm}.csv",
+                Title = "Export Words to CSV"
+            };
+
+            if (saveDialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            using var scope = _scopeFactory.CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
+            var csv = await service.ExportWordsToCsvAsync();
+            await File.WriteAllTextAsync(saveDialog.FileName, csv);
+
+            lblImportExportStatus.Text = $"Exported successfully: {Path.GetFileName(saveDialog.FileName)}";
+            _notifyIcon.ShowBalloonTip(1800, "Leitner PopUp", "Words exported to CSV.", ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            lblImportExportStatus.Text = "Export failed.";
+            MessageBox.Show(ex.Message, "Export Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private async Task ImportWordsAsync()
+    {
+        try
+        {
+            using var openDialog = new OpenFileDialog
+            {
+                Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+                Multiselect = false,
+                Title = "Import Words from CSV"
+            };
+
+            if (openDialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            var csv = await File.ReadAllTextAsync(openDialog.FileName);
+
+            using var scope = _scopeFactory.CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
+            var result = await service.ImportWordsFromCsvAsync(csv, DateTime.UtcNow);
+
+            lblImportExportStatus.Text =
+                $"Imported: {result.ImportedCount} | Skipped: {result.SkippedCount} | Invalid: {result.InvalidCount}";
+
+            await RefreshDashboardAsync();
+            _notifyIcon.ShowBalloonTip(2200, "Leitner PopUp", "Import completed.", ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            lblImportExportStatus.Text = "Import failed.";
+            MessageBox.Show(ex.Message, "Import Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private async Task CheckAndShowPopupAsync(bool force = false)
