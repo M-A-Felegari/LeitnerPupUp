@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using LeitnerPopUp.Core.Configuration;
 using LeitnerPopUp.Core.Contracts;
 using LeitnerPopUp.Core.Entities;
+using LeitnerPopUp.WinForms.Controls;
 using LeitnerPopUp.WinForms.Configuration;
 using MaterialSkin;
 using MaterialSkin.Controls;
@@ -32,6 +33,13 @@ public sealed partial class MainForm : MaterialForm
     private readonly System.Windows.Forms.Timer _popupTimer;
     private readonly System.Windows.Forms.Timer _dashboardTimer;
     private readonly Dictionary<MaterialButton, (DashboardFilterMode mode, int? level)> _filterMap = [];
+    private readonly ThemedScrollBar _gridVScroll;
+    private readonly ThemedScrollBar _gridHScroll;
+    private readonly Panel _gridCornerPanel;
+    private readonly TableLayoutPanel _gridLayoutPanel;
+    private readonly Panel _filterViewportPanel;
+    private readonly ThemedScrollBar _filterHScroll;
+    private readonly MouseWheelMessageFilter _mouseWheelFilter;
 
     private DashboardFilterMode _activeFilter = DashboardFilterMode.Today;
     private int? _activeLevel;
@@ -41,6 +49,7 @@ public sealed partial class MainForm : MaterialForm
     private bool _isExiting;
     private bool _isAddingFromHotkey;
     private bool _hotkeyRegistered;
+    private bool _isSyncingGridScroll;
 
     public MainForm(IServiceScopeFactory scopeFactory, WinFormsSettings settings, LeitnerSettings leitnerSettings)
     {
@@ -53,6 +62,49 @@ public sealed partial class MainForm : MaterialForm
         _skinManager = MaterialSkinManager.Instance;
         _skinManager.AddFormToManage(this);
         _skinManager.ColorScheme = new ColorScheme(Primary.Indigo600, Primary.Indigo700, Primary.Indigo100, Accent.Teal400, TextShade.WHITE);
+
+        _gridVScroll = new ThemedScrollBar
+        {
+            Orientation = Orientation.Vertical,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+        _gridHScroll = new ThemedScrollBar
+        {
+            Orientation = Orientation.Horizontal,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+        _gridCornerPanel = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        _gridLayoutPanel = new TableLayoutPanel
+        {
+            ColumnCount = 2,
+            RowCount = 2,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        _gridLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _gridLayoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 12F));
+        _gridLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _gridLayoutPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 12F));
+
+        _filterViewportPanel = new Panel
+        {
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        _filterHScroll = new ThemedScrollBar
+        {
+            Orientation = Orientation.Horizontal,
+            Height = 10,
+            Margin = Padding.Empty
+        };
+
+        SetupFilterScroller();
+        SetupCustomGridScrollbars();
+        _mouseWheelFilter = new MouseWheelMessageFilter(this);
+        Application.AddMessageFilter(_mouseWheelFilter);
+
         ConfigureDashboardGridBase();
         ApplyTheme();
 
@@ -144,6 +196,7 @@ public sealed partial class MainForm : MaterialForm
 
         _popupTimer.Stop();
         _dashboardTimer.Stop();
+        Application.RemoveMessageFilter(_mouseWheelFilter);
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
     }
@@ -162,6 +215,7 @@ public sealed partial class MainForm : MaterialForm
         }
 
         HighlightActiveFilter();
+        RecalculateFilterScrollRange();
     }
 
     private void AddFilterButton(string text, DashboardFilterMode mode, int? level)
@@ -182,9 +236,11 @@ public sealed partial class MainForm : MaterialForm
             HighlightActiveFilter();
             await RefreshDashboardAsync();
         };
+        button.MouseWheel += (_, e) => ScrollFilterByWheel(e.Delta);
 
         _filterMap[button] = (mode, level);
         flpFilterButtons.Controls.Add(button);
+        RecalculateFilterScrollRange();
     }
 
     private void HighlightActiveFilter()
@@ -206,6 +262,15 @@ public sealed partial class MainForm : MaterialForm
             ? MaterialSkinManager.Themes.DARK
             : MaterialSkinManager.Themes.LIGHT;
         ApplyGridTheme();
+        _gridVScroll.DarkMode = _settings.EnableDarkMode;
+        _gridHScroll.DarkMode = _settings.EnableDarkMode;
+        _filterHScroll.DarkMode = _settings.EnableDarkMode;
+        _gridCornerPanel.BackColor = _settings.EnableDarkMode
+            ? Color.FromArgb(38, 38, 38)
+            : Color.FromArgb(242, 245, 248);
+        _filterViewportPanel.BackColor = _settings.EnableDarkMode
+            ? Color.FromArgb(34, 34, 34)
+            : Color.FromArgb(250, 252, 255);
     }
 
     private void ConfigureDashboardGridBase()
@@ -218,6 +283,7 @@ public sealed partial class MainForm : MaterialForm
         dgvDueWords.MultiSelect = false;
         dgvDueWords.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         dgvDueWords.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        dgvDueWords.ScrollBars = ScrollBars.None;
         dgvDueWords.RowTemplate.Height = 42;
         dgvDueWords.ColumnHeadersHeight = 44;
         dgvDueWords.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
@@ -225,6 +291,19 @@ public sealed partial class MainForm : MaterialForm
         dgvDueWords.ColumnHeadersDefaultCellStyle.Padding = new Padding(10, 0, 10, 0);
         dgvDueWords.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 10F, FontStyle.Regular);
         dgvDueWords.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 10.5F, FontStyle.Bold);
+        flpFilterButtons.AutoScroll = false;
+        flpFilterButtons.WrapContents = false;
+        flpFilterButtons.AutoSize = true;
+        flpFilterButtons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        flpFilterButtons.MouseWheel += (_, e) => ScrollFilterByWheel(e.Delta);
+        _filterViewportPanel.MouseWheel += (_, e) => ScrollFilterByWheel(e.Delta);
+
+        dgvDueWords.Scroll += (_, _) => SyncGridScrollbarsFromGrid();
+        dgvDueWords.RowsAdded += (_, _) => SyncGridScrollbarsFromGrid();
+        dgvDueWords.RowsRemoved += (_, _) => SyncGridScrollbarsFromGrid();
+        dgvDueWords.SizeChanged += (_, _) => SyncGridScrollbarsFromGrid();
+        dgvDueWords.ColumnWidthChanged += (_, _) => SyncGridScrollbarsFromGrid();
+        dgvDueWords.Sorted += (_, _) => SyncGridScrollbarsFromGrid();
     }
 
     private void ApplyGridTheme()
@@ -362,6 +441,8 @@ public sealed partial class MainForm : MaterialForm
         {
             dgvDueWords.Rows.Add(Guid.Empty, "No words for current filter.", "-", "-");
         }
+
+        SyncGridScrollbarsFromGrid();
     }
 
     private async Task DeleteSelectedWordAsync()
@@ -520,6 +601,266 @@ public sealed partial class MainForm : MaterialForm
     {
         _isExiting = true;
         Close();
+    }
+
+    private void SetupCustomGridScrollbars()
+    {
+        var oldBounds = dgvDueWords.Bounds;
+        var oldAnchor = dgvDueWords.Anchor;
+
+        tabDashboard.Controls.Remove(dgvDueWords);
+
+        _gridLayoutPanel.Bounds = oldBounds;
+        _gridLayoutPanel.Anchor = oldAnchor;
+        _gridLayoutPanel.Controls.Add(dgvDueWords, 0, 0);
+        _gridLayoutPanel.Controls.Add(_gridVScroll, 1, 0);
+        _gridLayoutPanel.Controls.Add(_gridHScroll, 0, 1);
+        _gridLayoutPanel.Controls.Add(_gridCornerPanel, 1, 1);
+
+        dgvDueWords.Dock = DockStyle.Fill;
+        dgvDueWords.Margin = Padding.Empty;
+
+        _gridVScroll.ValueChanged += (_, _) => SyncGridFromVerticalScroll();
+        _gridHScroll.ValueChanged += (_, _) => SyncGridFromHorizontalScroll();
+
+        tabDashboard.Controls.Add(_gridLayoutPanel);
+        _gridLayoutPanel.BringToFront();
+    }
+
+    private void SetupFilterScroller()
+    {
+        var oldBounds = flpFilterButtons.Bounds;
+        var oldAnchor = flpFilterButtons.Anchor;
+
+        tabDashboard.Controls.Remove(flpFilterButtons);
+
+        _filterViewportPanel.Bounds = oldBounds;
+        _filterViewportPanel.Anchor = oldAnchor;
+
+        flpFilterButtons.Location = new Point(0, 0);
+        flpFilterButtons.Margin = Padding.Empty;
+        flpFilterButtons.Padding = new Padding(0, 2, 0, 0);
+
+        _filterViewportPanel.Controls.Add(flpFilterButtons);
+        tabDashboard.Controls.Add(_filterViewportPanel);
+
+        _filterHScroll.Left = oldBounds.Left;
+        _filterHScroll.Top = oldBounds.Bottom + 2;
+        _filterHScroll.Width = oldBounds.Width;
+        _filterHScroll.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        _filterHScroll.ValueChanged += (_, _) => ApplyFilterHorizontalOffset();
+
+        tabDashboard.Controls.Add(_filterHScroll);
+        _filterHScroll.BringToFront();
+
+        _filterViewportPanel.SizeChanged += (_, _) => RecalculateFilterScrollRange();
+    }
+
+    private void SyncGridScrollbarsFromGrid()
+    {
+        if (_isSyncingGridScroll)
+        {
+            return;
+        }
+
+        _isSyncingGridScroll = true;
+        try
+        {
+            SyncVerticalScrollbar();
+            SyncHorizontalScrollbar();
+        }
+        finally
+        {
+            _isSyncingGridScroll = false;
+        }
+    }
+
+    private void SyncVerticalScrollbar()
+    {
+        var rowCount = dgvDueWords.RowCount;
+        var displayedRows = dgvDueWords.DisplayedRowCount(false);
+        if (rowCount == 0 || displayedRows <= 0 || rowCount <= displayedRows)
+        {
+            _gridVScroll.Enabled = false;
+            _gridVScroll.SetRange(0, 0, 1);
+            _gridVScroll.Value = 0;
+            return;
+        }
+
+        var maxFirstIndex = Math.Max(0, rowCount - displayedRows);
+        var firstIndex = 0;
+        try
+        {
+            firstIndex = Math.Max(0, dgvDueWords.FirstDisplayedScrollingRowIndex);
+        }
+        catch
+        {
+            firstIndex = 0;
+        }
+
+        _gridVScroll.Enabled = true;
+        _gridVScroll.SetRange(0, maxFirstIndex, displayedRows, 1);
+        _gridVScroll.Value = Math.Clamp(firstIndex, 0, maxFirstIndex);
+    }
+
+    private void SyncHorizontalScrollbar()
+    {
+        var visibleColumnsWidth = dgvDueWords.Columns
+            .Cast<DataGridViewColumn>()
+            .Where(c => c.Visible)
+            .Sum(c => c.Width);
+
+        var viewportWidth = Math.Max(1, dgvDueWords.DisplayRectangle.Width);
+        var maxOffset = Math.Max(0, visibleColumnsWidth - viewportWidth);
+        if (maxOffset <= 0)
+        {
+            _gridHScroll.Enabled = false;
+            _gridHScroll.SetRange(0, 0, viewportWidth, 24);
+            _gridHScroll.Value = 0;
+            return;
+        }
+
+        _gridHScroll.Enabled = true;
+        _gridHScroll.SetRange(0, maxOffset, viewportWidth, 24);
+        _gridHScroll.Value = Math.Clamp(dgvDueWords.HorizontalScrollingOffset, 0, maxOffset);
+    }
+
+    private void SyncGridFromVerticalScroll()
+    {
+        if (_isSyncingGridScroll || !_gridVScroll.Enabled)
+        {
+            return;
+        }
+
+        _isSyncingGridScroll = true;
+        try
+        {
+            if (dgvDueWords.RowCount > 0)
+            {
+                dgvDueWords.FirstDisplayedScrollingRowIndex = Math.Clamp(_gridVScroll.Value, 0, dgvDueWords.RowCount - 1);
+            }
+        }
+        catch
+        {
+            // Ignore invalid intermediate states while rows are being redrawn.
+        }
+        finally
+        {
+            _isSyncingGridScroll = false;
+        }
+    }
+
+    private void SyncGridFromHorizontalScroll()
+    {
+        if (_isSyncingGridScroll || !_gridHScroll.Enabled)
+        {
+            return;
+        }
+
+        _isSyncingGridScroll = true;
+        try
+        {
+            dgvDueWords.HorizontalScrollingOffset = Math.Max(0, _gridHScroll.Value);
+        }
+        finally
+        {
+            _isSyncingGridScroll = false;
+        }
+    }
+
+    private void RecalculateFilterScrollRange()
+    {
+        if (_filterViewportPanel.Width <= 0)
+        {
+            return;
+        }
+
+        var contentWidth = flpFilterButtons.Controls
+            .Cast<Control>()
+            .Select(c => c.Right + c.Margin.Right)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        var viewportWidth = _filterViewportPanel.ClientSize.Width;
+        var maxOffset = Math.Max(0, contentWidth - viewportWidth);
+        _filterHScroll.SetRange(0, maxOffset, Math.Max(1, viewportWidth), 24);
+        _filterHScroll.Enabled = maxOffset > 0;
+        _filterHScroll.Value = Math.Clamp(_filterHScroll.Value, 0, maxOffset);
+        ApplyFilterHorizontalOffset();
+    }
+
+    private void ApplyFilterHorizontalOffset()
+    {
+        flpFilterButtons.Left = -_filterHScroll.Value;
+    }
+
+    private void ScrollGridByWheel(int delta)
+    {
+        if (!_gridVScroll.Enabled)
+        {
+            return;
+        }
+
+        var step = Math.Max(1, _gridVScroll.SmallChange * 3);
+        _gridVScroll.Value += delta > 0 ? -step : step;
+    }
+
+    private void ScrollFilterByWheel(int delta)
+    {
+        if (!_filterHScroll.Enabled)
+        {
+            return;
+        }
+
+        _filterHScroll.Value += delta > 0 ? -30 : 30;
+    }
+
+    private bool HandleMouseWheelMessage(int delta)
+    {
+        if (!Visible || WindowState == FormWindowState.Minimized)
+        {
+            return false;
+        }
+
+        var mouseScreen = Control.MousePosition;
+        var filterViewportScreen = _filterViewportPanel.RectangleToScreen(_filterViewportPanel.ClientRectangle);
+        var filterScrollScreen = _filterHScroll.RectangleToScreen(_filterHScroll.ClientRectangle);
+        if (filterViewportScreen.Contains(mouseScreen) || filterScrollScreen.Contains(mouseScreen))
+        {
+            ScrollFilterByWheel(delta);
+            return true;
+        }
+
+        var gridScreen = _gridLayoutPanel.RectangleToScreen(_gridLayoutPanel.ClientRectangle);
+        if (gridScreen.Contains(mouseScreen))
+        {
+            ScrollGridByWheel(delta);
+            return true;
+        }
+
+        return false;
+    }
+
+    private sealed class MouseWheelMessageFilter : IMessageFilter
+    {
+        private const int WmMouseWheel = 0x020A;
+        private readonly MainForm _owner;
+
+        public MouseWheelMessageFilter(MainForm owner)
+        {
+            _owner = owner;
+        }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != WmMouseWheel || !_owner.IsHandleCreated)
+            {
+                return false;
+            }
+
+            var delta = (short)((m.WParam.ToInt64() >> 16) & 0xFFFF);
+            return _owner.HandleMouseWheelMessage(delta);
+        }
     }
 
     [DllImport("user32.dll", SetLastError = true)]
