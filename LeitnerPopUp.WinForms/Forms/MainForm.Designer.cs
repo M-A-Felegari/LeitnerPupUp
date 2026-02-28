@@ -14,11 +14,12 @@ partial class MainForm
 
     private Label lblDashboardTitle;
     private MaterialButton btnPopupNow;
+    private MaterialButton btnDeleteSelected;
     private Label lblTotalValue;
     private Label lblDueValue;
     private DataGridView dgvDueWords;
-    private FlowLayoutPanel flpLevelGroups;
-    private Label lblGroupsTitle;
+    private Label lblFilterTitle;
+    private FlowLayoutPanel flpFilterButtons;
 
     private Label lblWordsTitle;
     private Label lblWord;
@@ -67,8 +68,9 @@ partial class MainForm
         lblTotalValue = new Label();
         lblDueValue = new Label();
         dgvDueWords = new DataGridView();
-        flpLevelGroups = new FlowLayoutPanel();
-        lblGroupsTitle = new Label();
+        btnDeleteSelected = new MaterialButton();
+        lblFilterTitle = new Label();
+        flpFilterButtons = new FlowLayoutPanel();
 
         lblWordsTitle = new Label();
         lblWord = new Label();
@@ -132,11 +134,12 @@ partial class MainForm
         tabDashboard.BackColor = Color.White;
         tabDashboard.Controls.Add(lblDashboardTitle);
         tabDashboard.Controls.Add(btnPopupNow);
+        tabDashboard.Controls.Add(btnDeleteSelected);
         tabDashboard.Controls.Add(lblTotalValue);
         tabDashboard.Controls.Add(lblDueValue);
+        tabDashboard.Controls.Add(lblFilterTitle);
+        tabDashboard.Controls.Add(flpFilterButtons);
         tabDashboard.Controls.Add(dgvDueWords);
-        tabDashboard.Controls.Add(lblGroupsTitle);
-        tabDashboard.Controls.Add(flpLevelGroups);
         tabDashboard.Location = new Point(4, 24);
         tabDashboard.Name = "tabDashboard";
         tabDashboard.Padding = new Padding(18);
@@ -166,6 +169,22 @@ partial class MainForm
         btnPopupNow.UseAccentColor = false;
         btnPopupNow.UseVisualStyleBackColor = true;
 
+        btnDeleteSelected.AutoSize = false;
+        btnDeleteSelected.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        btnDeleteSelected.Density = MaterialButton.MaterialButtonDensity.Default;
+        btnDeleteSelected.Depth = 0;
+        btnDeleteSelected.HighEmphasis = false;
+        btnDeleteSelected.Location = new Point(730, 14);
+        btnDeleteSelected.Margin = new Padding(4, 6, 4, 6);
+        btnDeleteSelected.MouseState = MaterialSkin.MouseState.HOVER;
+        btnDeleteSelected.Name = "btnDeleteSelected";
+        btnDeleteSelected.NoAccentTextColor = Color.Empty;
+        btnDeleteSelected.Size = new Size(120, 36);
+        btnDeleteSelected.Text = "Delete Selected";
+        btnDeleteSelected.Type = MaterialButton.MaterialButtonType.Outlined;
+        btnDeleteSelected.UseAccentColor = true;
+        btnDeleteSelected.UseVisualStyleBackColor = true;
+
         lblTotalValue.AutoSize = true;
         lblTotalValue.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
         lblTotalValue.Location = new Point(18, 64);
@@ -188,28 +207,30 @@ partial class MainForm
         dgvDueWords.BorderStyle = BorderStyle.None;
         dgvDueWords.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         dgvDueWords.Columns.AddRange(
+            new DataGridViewTextBoxColumn { HeaderText = "Id", Name = "colId", ReadOnly = true, Visible = false },
             new DataGridViewTextBoxColumn { HeaderText = "Word", Name = "colWord", ReadOnly = true },
             new DataGridViewTextBoxColumn { HeaderText = "Level", Name = "colLevel", ReadOnly = true },
             new DataGridViewTextBoxColumn { HeaderText = "Next Review", Name = "colNextReview", ReadOnly = true });
-        dgvDueWords.Location = new Point(18, 102);
+        lblFilterTitle.AutoSize = true;
+        lblFilterTitle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        lblFilterTitle.Location = new Point(18, 96);
+        lblFilterTitle.Name = "lblFilterTitle";
+        lblFilterTitle.Size = new Size(96, 19);
+        lblFilterTitle.Text = "Quick Filters";
+
+        flpFilterButtons.AutoScroll = true;
+        flpFilterButtons.Location = new Point(18, 120);
+        flpFilterButtons.Name = "flpFilterButtons";
+        flpFilterButtons.Size = new Size(962, 46);
+        flpFilterButtons.WrapContents = false;
+
+        dgvDueWords.Location = new Point(18, 176);
         dgvDueWords.MultiSelect = false;
         dgvDueWords.Name = "dgvDueWords";
         dgvDueWords.ReadOnly = true;
         dgvDueWords.RowHeadersVisible = false;
         dgvDueWords.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        dgvDueWords.Size = new Size(962, 190);
-
-        lblGroupsTitle.AutoSize = true;
-        lblGroupsTitle.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-        lblGroupsTitle.Location = new Point(18, 304);
-        lblGroupsTitle.Name = "lblGroupsTitle";
-        lblGroupsTitle.Size = new Size(220, 20);
-        lblGroupsTitle.Text = "Words Grouped By Leitner Level";
-
-        flpLevelGroups.AutoScroll = true;
-        flpLevelGroups.Location = new Point(18, 330);
-        flpLevelGroups.Name = "flpLevelGroups";
-        flpLevelGroups.Size = new Size(962, 214);
+        dgvDueWords.Size = new Size(962, 368);
 
         tabWords.BackColor = Color.White;
         tabWords.Controls.Add(lblWordsTitle);

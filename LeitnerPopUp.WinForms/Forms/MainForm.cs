@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using LeitnerPopUp.Core.Configuration;
 using LeitnerPopUp.Core.Contracts;
+using LeitnerPopUp.Core.Entities;
 using LeitnerPopUp.WinForms.Configuration;
 using MaterialSkin;
 using MaterialSkin.Controls;
@@ -9,6 +11,13 @@ namespace LeitnerPopUp.WinForms.Forms;
 
 public sealed partial class MainForm : MaterialForm
 {
+    private enum DashboardFilterMode
+    {
+        Today,
+        All,
+        Level
+    }
+
     private const int WmHotKey = 0x0312;
     private const int HotkeyId = 0x4A57;
     private const uint ModAlt = 0x0001;
@@ -17,10 +26,15 @@ public sealed partial class MainForm : MaterialForm
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WinFormsSettings _settings;
+    private readonly LeitnerSettings _leitnerSettings;
     private readonly MaterialSkinManager _skinManager;
     private readonly NotifyIcon _notifyIcon;
     private readonly System.Windows.Forms.Timer _popupTimer;
     private readonly System.Windows.Forms.Timer _dashboardTimer;
+    private readonly Dictionary<MaterialButton, (DashboardFilterMode mode, int? level)> _filterMap = [];
+
+    private DashboardFilterMode _activeFilter = DashboardFilterMode.Today;
+    private int? _activeLevel;
 
     private bool _isCheckingPopup;
     private bool _popupOpen;
@@ -28,10 +42,11 @@ public sealed partial class MainForm : MaterialForm
     private bool _isAddingFromHotkey;
     private bool _hotkeyRegistered;
 
-    public MainForm(IServiceScopeFactory scopeFactory, WinFormsSettings settings)
+    public MainForm(IServiceScopeFactory scopeFactory, WinFormsSettings settings, LeitnerSettings leitnerSettings)
     {
         _scopeFactory = scopeFactory;
         _settings = settings;
+        _leitnerSettings = leitnerSettings;
 
         InitializeComponent();
 
@@ -81,13 +96,15 @@ public sealed partial class MainForm : MaterialForm
         Resize += MainForm_Resize;
         FormClosing += MainForm_FormClosing;
 
-        btnPopupNow.Click += BtnPopupNow_Click;
-        btnAddWord.Click += BtnAddWord_Click;
-        btnApplySettings.Click += BtnApplySettings_Click;
+        btnPopupNow.Click += async (_, _) => await CheckAndShowPopupAsync(force: true);
+        btnAddWord.Click += async (_, _) => await AddWordAsync();
+        btnApplySettings.Click += (_, _) => ApplySettings();
+        btnDeleteSelected.Click += async (_, _) => await DeleteSelectedWordAsync();
     }
 
     private async void MainForm_Load(object? sender, EventArgs e)
     {
+        BuildFilterButtons();
         RegisterHotkey();
 
         _popupTimer.Start();
@@ -130,19 +147,56 @@ public sealed partial class MainForm : MaterialForm
         _notifyIcon.Dispose();
     }
 
-    private async void BtnPopupNow_Click(object? sender, EventArgs e)
+    private void BuildFilterButtons()
     {
-        await CheckAndShowPopupAsync(force: true);
+        flpFilterButtons.Controls.Clear();
+        _filterMap.Clear();
+
+        AddFilterButton("Today", DashboardFilterMode.Today, null);
+        AddFilterButton("All", DashboardFilterMode.All, null);
+
+        for (var level = 1; level <= _leitnerSettings.LevelIntervalsDays.Count; level++)
+        {
+            AddFilterButton($"Level {level}", DashboardFilterMode.Level, level);
+        }
+
+        HighlightActiveFilter();
     }
 
-    private async void BtnAddWord_Click(object? sender, EventArgs e)
+    private void AddFilterButton(string text, DashboardFilterMode mode, int? level)
     {
-        await AddWordAsync();
+        var button = new MaterialButton
+        {
+            Text = text,
+            AutoSize = false,
+            Size = new Size(110, 36),
+            Margin = new Padding(4, 4, 4, 4),
+            Type = MaterialButton.MaterialButtonType.Outlined
+        };
+
+        button.Click += async (_, _) =>
+        {
+            _activeFilter = mode;
+            _activeLevel = level;
+            HighlightActiveFilter();
+            await RefreshDashboardAsync();
+        };
+
+        _filterMap[button] = (mode, level);
+        flpFilterButtons.Controls.Add(button);
     }
 
-    private void BtnApplySettings_Click(object? sender, EventArgs e)
+    private void HighlightActiveFilter()
     {
-        ApplySettings();
+        foreach (var kvp in _filterMap)
+        {
+            var (mode, level) = kvp.Value;
+            var selected = mode == _activeFilter && level == _activeLevel;
+            kvp.Key.Type = selected
+                ? MaterialButton.MaterialButtonType.Contained
+                : MaterialButton.MaterialButtonType.Outlined;
+            kvp.Key.UseAccentColor = selected;
+        }
     }
 
     private void ApplyTheme()
@@ -182,7 +236,6 @@ public sealed partial class MainForm : MaterialForm
         try
         {
             await AddWordCoreAsync(word, string.IsNullOrWhiteSpace(translation) ? null : translation);
-
             txtWord.Clear();
             txtTranslation.Clear();
             await RefreshDashboardAsync();
@@ -204,11 +257,11 @@ public sealed partial class MainForm : MaterialForm
     private void ApplySettings()
     {
         var minutes = (int)numPopupInterval.Value;
-        var batchSize = (int)numReviewBatch.Value;
+        var batch = (int)numReviewBatch.Value;
         var refresh = (int)numDashboardRefresh.Value;
 
         _settings.PopupIntervalMinutes = minutes;
-        _settings.ReviewBatchSize = batchSize;
+        _settings.ReviewBatchSize = batch;
         _settings.DashboardRefreshSeconds = refresh;
         _settings.CheckOnStartup = chkStartup.Checked;
         _settings.EnableDarkMode = chkDarkMode.Checked;
@@ -217,7 +270,7 @@ public sealed partial class MainForm : MaterialForm
         _dashboardTimer.Interval = refresh * 1000;
 
         lblIntervalValue.Text = $"Current popup interval: {minutes} minute(s)";
-        lblBatchValue.Text = $"Current batch size: {batchSize} word(s)";
+        lblBatchValue.Text = $"Current batch size: {batch} word(s)";
         lblRefreshValue.Text = $"Current refresh: {refresh} second(s)";
 
         ApplyTheme();
@@ -228,32 +281,59 @@ public sealed partial class MainForm : MaterialForm
     {
         using var scope = _scopeFactory.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
-
-        var total = await service.GetTotalWordsAsync();
         var now = DateTime.UtcNow;
-        var dueNow = await service.GetDueWordsAsync(now, 100);
-        var dueToday = await service.GetDueTodayWordsAsync(now);
-        var levelGroups = await service.GetLevelGroupsAsync(now);
 
-        lblTotalValue.Text = $"Total Words: {total}";
-        lblDueValue.Text = $"Due Now: {dueNow.Count}";
+        lblTotalValue.Text = $"Total Words: {await service.GetTotalWordsAsync()}";
+        lblDueValue.Text = $"Due Now: {(await service.GetDueWordsAsync(now, 500)).Count}";
+
+        IReadOnlyList<WordCard> words = _activeFilter switch
+        {
+            DashboardFilterMode.All => await service.GetAllWordsAsync(),
+            DashboardFilterMode.Level when _activeLevel.HasValue => await service.GetWordsByLevelAsync(_activeLevel.Value),
+            _ => await service.GetDueTodayWordsAsync(now)
+        };
 
         dgvDueWords.Rows.Clear();
-        foreach (var item in dueToday)
+        foreach (var word in words)
         {
-            dgvDueWords.Rows.Add(item.Text, item.Level, item.NextReviewAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+            dgvDueWords.Rows.Add(word.Id, word.Text, word.Level, word.NextReviewAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
         }
 
         if (dgvDueWords.Rows.Count == 0)
         {
-            dgvDueWords.Rows.Add("No words scheduled for today.", "-", "-");
+            dgvDueWords.Rows.Add(Guid.Empty, "No words for current filter.", "-", "-");
+        }
+    }
+
+    private async Task DeleteSelectedWordAsync()
+    {
+        if (dgvDueWords.SelectedRows.Count == 0)
+        {
+            return;
         }
 
-        flpLevelGroups.Controls.Clear();
-        foreach (var group in levelGroups)
+        var idObj = dgvDueWords.SelectedRows[0].Cells["colId"].Value;
+        if (idObj is not Guid wordId || wordId == Guid.Empty)
         {
-            flpLevelGroups.Controls.Add(CreateLevelGroupCard(group));
+            return;
         }
+
+        var confirm = MessageBox.Show(
+            "Delete selected word permanently?",
+            "Delete Word",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning);
+
+        if (confirm != DialogResult.Yes)
+        {
+            return;
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
+        await service.DeleteWordAsync(wordId);
+
+        await RefreshDashboardAsync();
     }
 
     private async Task CheckAndShowPopupAsync(bool force = false)
@@ -282,7 +362,6 @@ public sealed partial class MainForm : MaterialForm
             }
 
             _popupOpen = true;
-
             try
             {
                 foreach (var card in dueWords)
@@ -389,59 +468,4 @@ public sealed partial class MainForm : MaterialForm
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
-
-    private Control CreateLevelGroupCard(LeitnerPopUp.Core.Models.LeitnerLevelGroup group)
-    {
-        var card = new Panel
-        {
-            Width = 305,
-            Height = 220,
-            Margin = new Padding(8),
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = _settings.EnableDarkMode ? Color.FromArgb(42, 42, 42) : Color.White
-        };
-
-        var title = new Label
-        {
-            Text = $"Level {group.Level} - Every {group.IntervalDays} day(s)",
-            Font = new Font("Segoe UI", 10, FontStyle.Bold),
-            ForeColor = _settings.EnableDarkMode ? Color.Gainsboro : Color.FromArgb(45, 45, 45),
-            AutoSize = true,
-            Location = new Point(8, 8)
-        };
-
-        var summary = new Label
-        {
-            Text = $"Total: {group.TotalWords} | Due now: {group.DueNowWords}",
-            Font = new Font("Segoe UI", 9),
-            ForeColor = _settings.EnableDarkMode ? Color.Silver : Color.DimGray,
-            AutoSize = true,
-            Location = new Point(8, 30)
-        };
-
-        var list = new ListBox
-        {
-            Location = new Point(8, 55),
-            Size = new Size(285, 150),
-            Font = new Font("Segoe UI", 9),
-            BackColor = _settings.EnableDarkMode ? Color.FromArgb(30, 30, 30) : Color.White,
-            ForeColor = _settings.EnableDarkMode ? Color.Gainsboro : Color.FromArgb(30, 30, 30)
-        };
-
-        foreach (var word in group.Words.Take(20))
-        {
-            list.Items.Add($"{word.Text} - {word.NextReviewAtUtc.ToLocalTime():MM/dd HH:mm}");
-        }
-
-        if (list.Items.Count == 0)
-        {
-            list.Items.Add("No words in this level.");
-        }
-
-        card.Controls.Add(title);
-        card.Controls.Add(summary);
-        card.Controls.Add(list);
-
-        return card;
-    }
 }

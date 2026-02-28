@@ -18,4 +18,8 @@ public interface ILeitnerService
     Task<IReadOnlyList<LeitnerLevelGroup>> GetLevelGroupsAsync(DateTime utcNow, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<WordCard>> GetWordsByLevelAsync(int level, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<WordCard>> GetAllWordsAsync(CancellationToken cancellationToken = default);
+
+    Task DeleteWordAsync(Guid cardId, CancellationToken cancellationToken = default);
 }

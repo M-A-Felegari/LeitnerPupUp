@@ -147,4 +147,26 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
             .ThenBy(x => x.Text)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<WordCard>> GetAllWordsAsync(CancellationToken cancellationToken = default)
+    {
+        return await dbContext.WordCards
+            .AsNoTracking()
+            .OrderBy(x => x.Level)
+            .ThenBy(x => x.NextReviewAtUtc)
+            .ThenBy(x => x.Text)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task DeleteWordAsync(Guid cardId, CancellationToken cancellationToken = default)
+    {
+        var card = await dbContext.WordCards.FirstOrDefaultAsync(x => x.Id == cardId, cancellationToken);
+        if (card is null)
+        {
+            return;
+        }
+
+        dbContext.WordCards.Remove(card);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
 }
