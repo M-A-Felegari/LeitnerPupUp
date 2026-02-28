@@ -53,6 +53,7 @@ public sealed partial class MainForm : MaterialForm
         _skinManager = MaterialSkinManager.Instance;
         _skinManager.AddFormToManage(this);
         _skinManager.ColorScheme = new ColorScheme(Primary.Indigo600, Primary.Indigo700, Primary.Indigo100, Accent.Teal400, TextShade.WHITE);
+        ConfigureDashboardGridBase();
         ApplyTheme();
 
         materialTabSelectorMain.BaseTabControl = materialTabControlMain;
@@ -204,6 +205,64 @@ public sealed partial class MainForm : MaterialForm
         _skinManager.Theme = _settings.EnableDarkMode
             ? MaterialSkinManager.Themes.DARK
             : MaterialSkinManager.Themes.LIGHT;
+        ApplyGridTheme();
+    }
+
+    private void ConfigureDashboardGridBase()
+    {
+        dgvDueWords.EnableHeadersVisualStyles = false;
+        dgvDueWords.BorderStyle = BorderStyle.None;
+        dgvDueWords.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        dgvDueWords.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        dgvDueWords.RowHeadersVisible = false;
+        dgvDueWords.MultiSelect = false;
+        dgvDueWords.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        dgvDueWords.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        dgvDueWords.RowTemplate.Height = 42;
+        dgvDueWords.ColumnHeadersHeight = 44;
+        dgvDueWords.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+        dgvDueWords.DefaultCellStyle.Padding = new Padding(10, 0, 10, 0);
+        dgvDueWords.ColumnHeadersDefaultCellStyle.Padding = new Padding(10, 0, 10, 0);
+        dgvDueWords.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 10F, FontStyle.Regular);
+        dgvDueWords.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 10.5F, FontStyle.Bold);
+    }
+
+    private void ApplyGridTheme()
+    {
+        var isDark = _settings.EnableDarkMode;
+
+        var backColor = isDark ? Color.FromArgb(33, 33, 33) : Color.White;
+        var altBackColor = isDark ? Color.FromArgb(39, 39, 39) : Color.FromArgb(248, 250, 252);
+        var headerBackColor = isDark ? Color.FromArgb(26, 26, 26) : Color.FromArgb(238, 242, 248);
+        var foreColor = isDark ? Color.FromArgb(236, 239, 241) : Color.FromArgb(35, 39, 47);
+        var subtleForeColor = isDark ? Color.FromArgb(207, 216, 220) : Color.FromArgb(73, 80, 91);
+        var selectionBackColor = isDark ? Color.FromArgb(0, 121, 107) : Color.FromArgb(225, 245, 254);
+        var selectionForeColor = isDark ? Color.White : Color.FromArgb(8, 30, 61);
+        var gridColor = isDark ? Color.FromArgb(56, 56, 56) : Color.FromArgb(228, 233, 240);
+
+        dgvDueWords.BackgroundColor = backColor;
+        dgvDueWords.GridColor = gridColor;
+
+        dgvDueWords.DefaultCellStyle.BackColor = backColor;
+        dgvDueWords.DefaultCellStyle.ForeColor = foreColor;
+        dgvDueWords.DefaultCellStyle.SelectionBackColor = selectionBackColor;
+        dgvDueWords.DefaultCellStyle.SelectionForeColor = selectionForeColor;
+        dgvDueWords.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
+
+        dgvDueWords.AlternatingRowsDefaultCellStyle.BackColor = altBackColor;
+        dgvDueWords.AlternatingRowsDefaultCellStyle.ForeColor = foreColor;
+        dgvDueWords.AlternatingRowsDefaultCellStyle.SelectionBackColor = selectionBackColor;
+        dgvDueWords.AlternatingRowsDefaultCellStyle.SelectionForeColor = selectionForeColor;
+
+        dgvDueWords.ColumnHeadersDefaultCellStyle.BackColor = headerBackColor;
+        dgvDueWords.ColumnHeadersDefaultCellStyle.ForeColor = subtleForeColor;
+        dgvDueWords.ColumnHeadersDefaultCellStyle.SelectionBackColor = headerBackColor;
+        dgvDueWords.ColumnHeadersDefaultCellStyle.SelectionForeColor = subtleForeColor;
+
+        dgvDueWords.RowsDefaultCellStyle.BackColor = backColor;
+        dgvDueWords.RowsDefaultCellStyle.ForeColor = foreColor;
+        dgvDueWords.RowsDefaultCellStyle.SelectionBackColor = selectionBackColor;
+        dgvDueWords.RowsDefaultCellStyle.SelectionForeColor = selectionForeColor;
     }
 
     private void RegisterHotkey()
