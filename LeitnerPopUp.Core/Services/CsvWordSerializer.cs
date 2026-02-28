@@ -7,6 +7,7 @@ namespace LeitnerPopUp.Core.Services;
 internal static class CsvWordSerializer
 {
     private const string DateFormat = "O";
+    private const string NextReviewDateFormat = "yyyy-MM-dd";
     private static readonly string[] Header =
     [
         "Text",
@@ -30,7 +31,7 @@ internal static class CsvWordSerializer
                 word.Level.ToString(CultureInfo.InvariantCulture),
                 Escape(word.CreatedAtUtc.ToString(DateFormat, CultureInfo.InvariantCulture)),
                 Escape(word.LastReviewedAtUtc?.ToString(DateFormat, CultureInfo.InvariantCulture) ?? string.Empty),
-                Escape(word.NextReviewAtUtc.ToString(DateFormat, CultureInfo.InvariantCulture))));
+                Escape(word.NextReviewAtUtc.ToString(NextReviewDateFormat, CultureInfo.InvariantCulture))));
         }
 
         return builder.ToString();

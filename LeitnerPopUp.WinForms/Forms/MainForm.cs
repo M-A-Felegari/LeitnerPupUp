@@ -452,7 +452,7 @@ public sealed partial class MainForm : MaterialForm
         dgvDueWords.Rows.Clear();
         foreach (var word in words)
         {
-            dgvDueWords.Rows.Add(word.Id, word.Text, word.Level, word.NextReviewAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+            dgvDueWords.Rows.Add(word.Id, word.Text, word.Level, word.NextReviewAtUtc.ToLocalTime().ToString("yyyy-MM-dd"));
         }
 
         if (dgvDueWords.Rows.Count == 0)

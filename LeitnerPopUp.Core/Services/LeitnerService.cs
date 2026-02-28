@@ -33,7 +33,7 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
             Translation = normalizedTranslation,
             Level = 1,
             CreatedAtUtc = utcNow,
-            NextReviewAtUtc = utcNow
+            NextReviewAtUtc = BuildNextReviewDateUtc(utcNow, 1)
         };
 
         dbContext.WordCards.Add(card);
@@ -44,10 +44,11 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
     public async Task<IReadOnlyList<WordCard>> GetDueWordsAsync(DateTime utcNow, int maxCount, CancellationToken cancellationToken = default)
     {
         var safeCount = maxCount <= 0 ? settings.DueBatchSize : maxCount;
+        var tomorrowStartUtc = utcNow.Date.AddDays(1);
 
         return await dbContext.WordCards
             .AsNoTracking()
-            .Where(x => x.NextReviewAtUtc <= utcNow)
+            .Where(x => x.NextReviewAtUtc < tomorrowStartUtc)
             .OrderBy(x => x.NextReviewAtUtc)
             .ThenBy(x => x.Level)
             .Take(safeCount)
@@ -78,8 +79,7 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
         }
 
         card.LastReviewedAtUtc = utcNow;
-        var days = settings.LevelIntervalsDays[card.Level - 1];
-        card.NextReviewAtUtc = utcNow.AddDays(days);
+        card.NextReviewAtUtc = BuildNextReviewDateUtc(utcNow, card.Level);
 
         await dbContext.SaveChangesAsync(cancellationToken);
     }
@@ -238,7 +238,7 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
                 Level = level,
                 CreatedAtUtc = createdAt,
                 LastReviewedAtUtc = lastReviewed,
-                NextReviewAtUtc = nextReview
+                NextReviewAtUtc = nextReview.Date
             });
 
             result.ImportedCount++;
@@ -291,5 +291,11 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
 
         var index = Math.Clamp(level - 1, 0, settings.LevelIntervalsDays.Count - 1);
         return settings.LevelIntervalsDays[index];
+    }
+
+    private DateTime BuildNextReviewDateUtc(DateTime utcNow, int level)
+    {
+        var intervalDays = GetIntervalDaysForLevel(level);
+        return utcNow.Date.AddDays(intervalDays);
     }
 }
