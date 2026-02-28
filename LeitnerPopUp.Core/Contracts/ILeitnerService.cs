@@ -1,4 +1,5 @@
 using LeitnerPopUp.Core.Entities;
+using LeitnerPopUp.Core.Models;
 
 namespace LeitnerPopUp.Core.Contracts;
 
@@ -11,4 +12,10 @@ public interface ILeitnerService
     Task ReviewWordAsync(Guid cardId, bool remembered, DateTime utcNow, CancellationToken cancellationToken = default);
 
     Task<int> GetTotalWordsAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<WordCard>> GetDueTodayWordsAsync(DateTime utcNow, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<LeitnerLevelGroup>> GetLevelGroupsAsync(DateTime utcNow, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<WordCard>> GetWordsByLevelAsync(int level, CancellationToken cancellationToken = default);
 }

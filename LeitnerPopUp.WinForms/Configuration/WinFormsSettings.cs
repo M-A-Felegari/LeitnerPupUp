@@ -2,7 +2,9 @@ namespace LeitnerPopUp.WinForms.Configuration;
 
 public sealed class WinFormsSettings
 {
-    public int PopupIntervalMinutes { get; set; } = 5;
+    public int PopupIntervalMinutes { get; set; } = 30;
+
+    public int ReviewBatchSize { get; set; } = 5;
 
     public bool CheckOnStartup { get; set; } = true;
 

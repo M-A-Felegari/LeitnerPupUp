@@ -2,6 +2,7 @@ using LeitnerPopUp.Core.Configuration;
 using LeitnerPopUp.Core.Contracts;
 using LeitnerPopUp.Core.Data;
 using LeitnerPopUp.Core.Entities;
+using LeitnerPopUp.Core.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace LeitnerPopUp.Core.Services;
@@ -77,10 +78,6 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
 
         card.LastReviewedAtUtc = utcNow;
         var days = settings.LevelIntervalsDays[card.Level - 1];
-        if (days <= 0)
-        {
-            days++;
-        }
         card.NextReviewAtUtc = utcNow.AddDays(days);
 
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -89,5 +86,65 @@ public sealed class LeitnerService(LeitnerDbContext dbContext, LeitnerSettings s
     public Task<int> GetTotalWordsAsync(CancellationToken cancellationToken = default)
     {
         return dbContext.WordCards.CountAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<WordCard>> GetDueTodayWordsAsync(DateTime utcNow, CancellationToken cancellationToken = default)
+    {
+        var start = utcNow.Date;
+        var end = start.AddDays(1);
+
+        return await dbContext.WordCards
+            .AsNoTracking()
+            .Where(x => x.NextReviewAtUtc >= start && x.NextReviewAtUtc < end)
+            .OrderBy(x => x.NextReviewAtUtc)
+            .ThenBy(x => x.Level)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<LeitnerLevelGroup>> GetLevelGroupsAsync(DateTime utcNow, CancellationToken cancellationToken = default)
+    {
+        var maxLevel = settings.LevelIntervalsDays.Count;
+        if (maxLevel <= 0)
+        {
+            return [];
+        }
+
+        var allCards = await dbContext.WordCards
+            .AsNoTracking()
+            .OrderBy(x => x.Level)
+            .ThenBy(x => x.NextReviewAtUtc)
+            .ThenBy(x => x.Text)
+            .ToListAsync(cancellationToken);
+
+        var groups = new List<LeitnerLevelGroup>(maxLevel);
+        for (var level = 1; level <= maxLevel; level++)
+        {
+            var cards = allCards.Where(x => x.Level == level).ToList();
+            groups.Add(new LeitnerLevelGroup
+            {
+                Level = level,
+                IntervalDays = settings.LevelIntervalsDays[level - 1],
+                TotalWords = cards.Count,
+                DueNowWords = cards.Count(x => x.NextReviewAtUtc <= utcNow),
+                Words = cards
+            });
+        }
+
+        return groups;
+    }
+
+    public async Task<IReadOnlyList<WordCard>> GetWordsByLevelAsync(int level, CancellationToken cancellationToken = default)
+    {
+        if (level <= 0)
+        {
+            return [];
+        }
+
+        return await dbContext.WordCards
+            .AsNoTracking()
+            .Where(x => x.Level == level)
+            .OrderBy(x => x.NextReviewAtUtc)
+            .ThenBy(x => x.Text)
+            .ToListAsync(cancellationToken);
     }
 }

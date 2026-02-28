@@ -17,6 +17,8 @@ partial class MainForm
     private Label lblTotalValue;
     private Label lblDueValue;
     private DataGridView dgvDueWords;
+    private FlowLayoutPanel flpLevelGroups;
+    private Label lblGroupsTitle;
 
     private Label lblWordsTitle;
     private Label lblWord;
@@ -28,13 +30,16 @@ partial class MainForm
 
     private Label lblSettingsTitle;
     private Label lblPopupInterval;
+    private Label lblBatchSize;
     private Label lblDashboardRefresh;
     private NumericUpDown numPopupInterval;
+    private NumericUpDown numReviewBatch;
     private NumericUpDown numDashboardRefresh;
     private CheckBox chkStartup;
     private CheckBox chkDarkMode;
     private MaterialButton btnApplySettings;
     private Label lblIntervalValue;
+    private Label lblBatchValue;
     private Label lblRefreshValue;
     private Label lblHotkeyStatus;
 
@@ -62,6 +67,8 @@ partial class MainForm
         lblTotalValue = new Label();
         lblDueValue = new Label();
         dgvDueWords = new DataGridView();
+        flpLevelGroups = new FlowLayoutPanel();
+        lblGroupsTitle = new Label();
 
         lblWordsTitle = new Label();
         lblWord = new Label();
@@ -73,13 +80,16 @@ partial class MainForm
 
         lblSettingsTitle = new Label();
         lblPopupInterval = new Label();
+        lblBatchSize = new Label();
         lblDashboardRefresh = new Label();
         numPopupInterval = new NumericUpDown();
+        numReviewBatch = new NumericUpDown();
         numDashboardRefresh = new NumericUpDown();
         chkStartup = new CheckBox();
         chkDarkMode = new CheckBox();
         btnApplySettings = new MaterialButton();
         lblIntervalValue = new Label();
+        lblBatchValue = new Label();
         lblRefreshValue = new Label();
         lblHotkeyStatus = new Label();
 
@@ -89,6 +99,7 @@ partial class MainForm
         tabSettings.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)dgvDueWords).BeginInit();
         ((System.ComponentModel.ISupportInitialize)numPopupInterval).BeginInit();
+        ((System.ComponentModel.ISupportInitialize)numReviewBatch).BeginInit();
         ((System.ComponentModel.ISupportInitialize)numDashboardRefresh).BeginInit();
         SuspendLayout();
 
@@ -124,6 +135,8 @@ partial class MainForm
         tabDashboard.Controls.Add(lblTotalValue);
         tabDashboard.Controls.Add(lblDueValue);
         tabDashboard.Controls.Add(dgvDueWords);
+        tabDashboard.Controls.Add(lblGroupsTitle);
+        tabDashboard.Controls.Add(flpLevelGroups);
         tabDashboard.Location = new Point(4, 24);
         tabDashboard.Name = "tabDashboard";
         tabDashboard.Padding = new Padding(18);
@@ -184,7 +197,19 @@ partial class MainForm
         dgvDueWords.ReadOnly = true;
         dgvDueWords.RowHeadersVisible = false;
         dgvDueWords.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-        dgvDueWords.Size = new Size(962, 442);
+        dgvDueWords.Size = new Size(962, 190);
+
+        lblGroupsTitle.AutoSize = true;
+        lblGroupsTitle.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+        lblGroupsTitle.Location = new Point(18, 304);
+        lblGroupsTitle.Name = "lblGroupsTitle";
+        lblGroupsTitle.Size = new Size(220, 20);
+        lblGroupsTitle.Text = "Words Grouped By Leitner Level";
+
+        flpLevelGroups.AutoScroll = true;
+        flpLevelGroups.Location = new Point(18, 330);
+        flpLevelGroups.Name = "flpLevelGroups";
+        flpLevelGroups.Size = new Size(962, 214);
 
         tabWords.BackColor = Color.White;
         tabWords.Controls.Add(lblWordsTitle);
@@ -258,13 +283,16 @@ partial class MainForm
         tabSettings.BackColor = Color.White;
         tabSettings.Controls.Add(lblSettingsTitle);
         tabSettings.Controls.Add(lblPopupInterval);
+        tabSettings.Controls.Add(lblBatchSize);
         tabSettings.Controls.Add(numPopupInterval);
+        tabSettings.Controls.Add(numReviewBatch);
         tabSettings.Controls.Add(lblDashboardRefresh);
         tabSettings.Controls.Add(numDashboardRefresh);
         tabSettings.Controls.Add(chkStartup);
         tabSettings.Controls.Add(chkDarkMode);
         tabSettings.Controls.Add(btnApplySettings);
         tabSettings.Controls.Add(lblIntervalValue);
+        tabSettings.Controls.Add(lblBatchValue);
         tabSettings.Controls.Add(lblRefreshValue);
         tabSettings.Controls.Add(lblHotkeyStatus);
         tabSettings.Location = new Point(4, 24);
@@ -295,15 +323,30 @@ partial class MainForm
         numPopupInterval.Size = new Size(120, 25);
         numPopupInterval.Value = new decimal(new int[] { 1, 0, 0, 0 });
 
+        lblBatchSize.AutoSize = true;
+        lblBatchSize.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        lblBatchSize.Location = new Point(18, 106);
+        lblBatchSize.Name = "lblBatchSize";
+        lblBatchSize.Size = new Size(187, 19);
+        lblBatchSize.Text = "Words per review batch (N)";
+
+        numReviewBatch.Font = new Font("Segoe UI", 10F);
+        numReviewBatch.Location = new Point(240, 104);
+        numReviewBatch.Maximum = new decimal(new int[] { 50, 0, 0, 0 });
+        numReviewBatch.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
+        numReviewBatch.Name = "numReviewBatch";
+        numReviewBatch.Size = new Size(120, 25);
+        numReviewBatch.Value = new decimal(new int[] { 1, 0, 0, 0 });
+
         lblDashboardRefresh.AutoSize = true;
         lblDashboardRefresh.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-        lblDashboardRefresh.Location = new Point(18, 106);
+        lblDashboardRefresh.Location = new Point(18, 144);
         lblDashboardRefresh.Name = "lblDashboardRefresh";
         lblDashboardRefresh.Size = new Size(194, 19);
         lblDashboardRefresh.Text = "Dashboard refresh (seconds)";
 
         numDashboardRefresh.Font = new Font("Segoe UI", 10F);
-        numDashboardRefresh.Location = new Point(240, 104);
+        numDashboardRefresh.Location = new Point(240, 142);
         numDashboardRefresh.Maximum = new decimal(new int[] { 300, 0, 0, 0 });
         numDashboardRefresh.Minimum = new decimal(new int[] { 5, 0, 0, 0 });
         numDashboardRefresh.Name = "numDashboardRefresh";
@@ -312,14 +355,14 @@ partial class MainForm
 
         chkStartup.AutoSize = true;
         chkStartup.Font = new Font("Segoe UI", 10F);
-        chkStartup.Location = new Point(18, 143);
+        chkStartup.Location = new Point(18, 181);
         chkStartup.Name = "chkStartup";
         chkStartup.Size = new Size(198, 23);
         chkStartup.Text = "Check due words on startup";
 
         chkDarkMode.AutoSize = true;
         chkDarkMode.Font = new Font("Segoe UI", 10F);
-        chkDarkMode.Location = new Point(18, 172);
+        chkDarkMode.Location = new Point(18, 210);
         chkDarkMode.Name = "chkDarkMode";
         chkDarkMode.Size = new Size(139, 23);
         chkDarkMode.Text = "Enable dark mode";
@@ -329,7 +372,7 @@ partial class MainForm
         btnApplySettings.Density = MaterialButton.MaterialButtonDensity.Default;
         btnApplySettings.Depth = 0;
         btnApplySettings.HighEmphasis = true;
-        btnApplySettings.Location = new Point(18, 210);
+        btnApplySettings.Location = new Point(18, 248);
         btnApplySettings.Margin = new Padding(4, 6, 4, 6);
         btnApplySettings.MouseState = MaterialSkin.MouseState.HOVER;
         btnApplySettings.Name = "btnApplySettings";
@@ -342,21 +385,28 @@ partial class MainForm
 
         lblIntervalValue.AutoSize = true;
         lblIntervalValue.Font = new Font("Segoe UI", 9F);
-        lblIntervalValue.Location = new Point(18, 260);
+        lblIntervalValue.Location = new Point(18, 298);
         lblIntervalValue.Name = "lblIntervalValue";
         lblIntervalValue.Size = new Size(154, 15);
         lblIntervalValue.Text = "Current popup interval: ...";
 
+        lblBatchValue.AutoSize = true;
+        lblBatchValue.Font = new Font("Segoe UI", 9F);
+        lblBatchValue.Location = new Point(18, 320);
+        lblBatchValue.Name = "lblBatchValue";
+        lblBatchValue.Size = new Size(123, 15);
+        lblBatchValue.Text = "Current batch value: ...";
+
         lblRefreshValue.AutoSize = true;
         lblRefreshValue.Font = new Font("Segoe UI", 9F);
-        lblRefreshValue.Location = new Point(18, 282);
+        lblRefreshValue.Location = new Point(18, 342);
         lblRefreshValue.Name = "lblRefreshValue";
         lblRefreshValue.Size = new Size(134, 15);
         lblRefreshValue.Text = "Current refresh value: ...";
 
         lblHotkeyStatus.AutoSize = true;
         lblHotkeyStatus.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        lblHotkeyStatus.Location = new Point(18, 308);
+        lblHotkeyStatus.Location = new Point(18, 368);
         lblHotkeyStatus.Name = "lblHotkeyStatus";
         lblHotkeyStatus.Size = new Size(168, 15);
         lblHotkeyStatus.Text = "Global Add Hotkey: detecting";
@@ -373,6 +423,7 @@ partial class MainForm
         tabSettings.PerformLayout();
         ((System.ComponentModel.ISupportInitialize)dgvDueWords).EndInit();
         ((System.ComponentModel.ISupportInitialize)numPopupInterval).EndInit();
+        ((System.ComponentModel.ISupportInitialize)numReviewBatch).EndInit();
         ((System.ComponentModel.ISupportInitialize)numDashboardRefresh).EndInit();
         ResumeLayout(false);
     }

@@ -8,5 +8,5 @@ public sealed class LeitnerSettings
 
     public int DueBatchSize { get; set; } = 20;
 
-    public List<int> LevelIntervalsDays { get; set; } = [0, 2, 7, 14, 30];
+    public List<int> LevelIntervalsDays { get; set; } = [1, 2, 7, 14, 30];
 }

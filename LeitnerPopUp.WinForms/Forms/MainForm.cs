@@ -43,11 +43,13 @@ public sealed partial class MainForm : MaterialForm
         materialTabSelectorMain.BaseTabControl = materialTabControlMain;
 
         numPopupInterval.Value = Math.Max(1, _settings.PopupIntervalMinutes);
+        numReviewBatch.Value = Math.Max(1, _settings.ReviewBatchSize);
         numDashboardRefresh.Value = Math.Max(5, _settings.DashboardRefreshSeconds);
         chkStartup.Checked = _settings.CheckOnStartup;
         chkDarkMode.Checked = _settings.EnableDarkMode;
 
         lblIntervalValue.Text = $"Current popup interval: {Math.Max(1, _settings.PopupIntervalMinutes)} minute(s)";
+        lblBatchValue.Text = $"Current batch size: {Math.Max(1, _settings.ReviewBatchSize)} word(s)";
         lblRefreshValue.Text = $"Current refresh: {Math.Max(5, _settings.DashboardRefreshSeconds)} second(s)";
 
         var trayMenu = new ContextMenuStrip();
@@ -202,9 +204,11 @@ public sealed partial class MainForm : MaterialForm
     private void ApplySettings()
     {
         var minutes = (int)numPopupInterval.Value;
+        var batchSize = (int)numReviewBatch.Value;
         var refresh = (int)numDashboardRefresh.Value;
 
         _settings.PopupIntervalMinutes = minutes;
+        _settings.ReviewBatchSize = batchSize;
         _settings.DashboardRefreshSeconds = refresh;
         _settings.CheckOnStartup = chkStartup.Checked;
         _settings.EnableDarkMode = chkDarkMode.Checked;
@@ -213,6 +217,7 @@ public sealed partial class MainForm : MaterialForm
         _dashboardTimer.Interval = refresh * 1000;
 
         lblIntervalValue.Text = $"Current popup interval: {minutes} minute(s)";
+        lblBatchValue.Text = $"Current batch size: {batchSize} word(s)";
         lblRefreshValue.Text = $"Current refresh: {refresh} second(s)";
 
         ApplyTheme();
@@ -225,20 +230,29 @@ public sealed partial class MainForm : MaterialForm
         var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
 
         var total = await service.GetTotalWordsAsync();
-        var due = await service.GetDueWordsAsync(DateTime.UtcNow, 25);
+        var now = DateTime.UtcNow;
+        var dueNow = await service.GetDueWordsAsync(now, 100);
+        var dueToday = await service.GetDueTodayWordsAsync(now);
+        var levelGroups = await service.GetLevelGroupsAsync(now);
 
         lblTotalValue.Text = $"Total Words: {total}";
-        lblDueValue.Text = $"Due Now: {due.Count}";
+        lblDueValue.Text = $"Due Now: {dueNow.Count}";
 
         dgvDueWords.Rows.Clear();
-        foreach (var item in due)
+        foreach (var item in dueToday)
         {
             dgvDueWords.Rows.Add(item.Text, item.Level, item.NextReviewAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
         }
 
         if (dgvDueWords.Rows.Count == 0)
         {
-            dgvDueWords.Rows.Add("No due words now.", "-", "-");
+            dgvDueWords.Rows.Add("No words scheduled for today.", "-", "-");
+        }
+
+        flpLevelGroups.Controls.Clear();
+        foreach (var group in levelGroups)
+        {
+            flpLevelGroups.Controls.Add(CreateLevelGroupCard(group));
         }
     }
 
@@ -256,7 +270,7 @@ public sealed partial class MainForm : MaterialForm
             using var scope = _scopeFactory.CreateScope();
             var service = scope.ServiceProvider.GetRequiredService<ILeitnerService>();
 
-            var dueWords = await service.GetDueWordsAsync(DateTime.UtcNow, 1);
+            var dueWords = await service.GetDueWordsAsync(DateTime.UtcNow, Math.Max(1, _settings.ReviewBatchSize));
             if (dueWords.Count == 0)
             {
                 if (force)
@@ -267,21 +281,23 @@ public sealed partial class MainForm : MaterialForm
                 return;
             }
 
-            var card = dueWords[0];
             _popupOpen = true;
 
             try
             {
-                using var popup = new WordPopupForm(card.Text, _settings.EnableDarkMode);
-                var result = popup.ShowDialog();
+                foreach (var card in dueWords)
+                {
+                    using var popup = new WordPopupForm(card.Text, _settings.EnableDarkMode);
+                    var result = popup.ShowDialog();
 
-                if (result == DialogResult.Yes)
-                {
-                    await service.ReviewWordAsync(card.Id, remembered: true, DateTime.UtcNow);
-                }
-                else if (result == DialogResult.No)
-                {
-                    await service.ReviewWordAsync(card.Id, remembered: false, DateTime.UtcNow);
+                    if (result == DialogResult.Yes)
+                    {
+                        await service.ReviewWordAsync(card.Id, remembered: true, DateTime.UtcNow);
+                    }
+                    else if (result == DialogResult.No)
+                    {
+                        await service.ReviewWordAsync(card.Id, remembered: false, DateTime.UtcNow);
+                    }
                 }
             }
             finally
@@ -373,4 +389,59 @@ public sealed partial class MainForm : MaterialForm
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private Control CreateLevelGroupCard(LeitnerPopUp.Core.Models.LeitnerLevelGroup group)
+    {
+        var card = new Panel
+        {
+            Width = 305,
+            Height = 220,
+            Margin = new Padding(8),
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = _settings.EnableDarkMode ? Color.FromArgb(42, 42, 42) : Color.White
+        };
+
+        var title = new Label
+        {
+            Text = $"Level {group.Level} - Every {group.IntervalDays} day(s)",
+            Font = new Font("Segoe UI", 10, FontStyle.Bold),
+            ForeColor = _settings.EnableDarkMode ? Color.Gainsboro : Color.FromArgb(45, 45, 45),
+            AutoSize = true,
+            Location = new Point(8, 8)
+        };
+
+        var summary = new Label
+        {
+            Text = $"Total: {group.TotalWords} | Due now: {group.DueNowWords}",
+            Font = new Font("Segoe UI", 9),
+            ForeColor = _settings.EnableDarkMode ? Color.Silver : Color.DimGray,
+            AutoSize = true,
+            Location = new Point(8, 30)
+        };
+
+        var list = new ListBox
+        {
+            Location = new Point(8, 55),
+            Size = new Size(285, 150),
+            Font = new Font("Segoe UI", 9),
+            BackColor = _settings.EnableDarkMode ? Color.FromArgb(30, 30, 30) : Color.White,
+            ForeColor = _settings.EnableDarkMode ? Color.Gainsboro : Color.FromArgb(30, 30, 30)
+        };
+
+        foreach (var word in group.Words.Take(20))
+        {
+            list.Items.Add($"{word.Text} - {word.NextReviewAtUtc.ToLocalTime():MM/dd HH:mm}");
+        }
+
+        if (list.Items.Count == 0)
+        {
+            list.Items.Add("No words in this level.");
+        }
+
+        card.Controls.Add(title);
+        card.Controls.Add(summary);
+        card.Controls.Add(list);
+
+        return card;
+    }
 }
